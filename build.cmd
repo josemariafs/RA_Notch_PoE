@@ -7,7 +7,7 @@ set ROOT=%~dp0
 
 "%FW%\csc.exe" /nologo /target:winexe /optimize+ /platform:x64 /warn:4 ^
   /out:"%ROOT%RAMeSiAsNotch.exe" ^
-  /win32icon:"%ROOT%assets\gili.ico" ^
+  /win32icon:"%ROOT%assets\\notch.ico" ^
   /win32manifest:"%ROOT%src\app.manifest" ^
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Management.dll ^
   /r:"%WMD%\Windows.Foundation.winmd" /r:"%WMD%\Windows.Media.winmd" /r:"%WMD%\Windows.Storage.winmd" /r:"%WMD%\Windows.Networking.winmd" ^

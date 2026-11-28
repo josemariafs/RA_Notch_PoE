@@ -130,6 +130,7 @@ namespace Gili
             Bounds = new Rectangle(-32000, -32000, 1, 1);
 
             Theme.Init();
+            Theme.ApplyFont(settings.Get("font", "segoe"));
             Theme.Apply(settings.Get("theme", "hitam"));
             bgColor = Theme.Bg;
             pomo.Load(settings);
@@ -383,7 +384,7 @@ namespace Gili
         {
             if (g != null) { g.Dispose(); canvas.Dispose(); Native.SelectObject(memDC, oldBitmap); Native.DeleteObject(dib); Native.DeleteDC(memDC); }
             canvasW = (int)Math.Ceiling(2 * (250 + Pad) * scale) + 4;
-            canvasH = (int)Math.Ceiling((FloatGap + 360 + Pad) * scale) + 4;
+            canvasH = (int)Math.Ceiling((FloatGap + 560 + Pad) * scale) + 4;
             var bmi = new Native.BITMAPINFOHEADER();
             bmi.biSize = Marshal.SizeOf(typeof(Native.BITMAPINFOHEADER));
             bmi.biWidth = canvasW;
@@ -1226,6 +1227,12 @@ namespace Gili
 
         static Icon MakeTrayIcon()
         {
+            try
+            {
+                var appIcon = Icon.ExtractAssociatedIcon(System.Windows.Forms.Application.ExecutablePath);
+                if (appIcon != null) return appIcon;
+            }
+            catch (Exception ex) { Log.Write("tray icon: " + ex.Message); }
             using (var bmp = new Bitmap(32, 32, PixelFormat.Format32bppArgb))
             {
                 using (var gr = Graphics.FromImage(bmp))

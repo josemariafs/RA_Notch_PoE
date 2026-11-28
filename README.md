@@ -16,8 +16,9 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 - **Estantería**: arrastra archivos y recógelos luego.
 - **Notificaciones**: mensajes de WhatsApp, Telegram, Teams, correo, etc.
 - **Portapapeles**: historial de texto, imágenes y archivos.
-- **Ajustes** en español: tema, forma, tamaño, visualizador, letra, autoinicio,
-  agentes, notificaciones y más.
+- **Ajustes** en español: tema, forma, tamaño, **tipografía (Segoe UI Variable,
+  Inter o Titillium Web)**, visualizador, letra, autoinicio, agentes,
+  notificaciones y más.
 
 Lo específico de la versión original (horarios de rezo, Ramadán, agenda de
 reuniones, pomodoro y monitor del sistema) queda fuera de la interfaz.
@@ -32,6 +33,9 @@ build.cmd
 ```
 
 Genera `RAMeSiAsNotch.exe`.
+
+El icono de la app está en `assets/notch.ico`; se puede regenerar con
+`powershell -File tools/make-notch-icon.ps1`.
 
 ## Uso
 

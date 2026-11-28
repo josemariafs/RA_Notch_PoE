@@ -139,16 +139,35 @@ namespace Gili
         static string ui = "Segoe UI", semi = "Segoe UI Semibold", icons;
         static FontStyle semiStyle = FontStyle.Regular;
         static readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
+        static HashSet<string> installedFonts;
 
         public static void Init()
         {
-            var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            installedFonts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (var fc = new InstalledFontCollection())
-                foreach (var f in fc.Families) installed.Add(f.Name);
-            if (!installed.Contains(ui)) ui = SystemFonts.MessageBoxFont.FontFamily.Name;
-            if (!installed.Contains(semi)) { semi = ui; semiStyle = FontStyle.Bold; }
-            icons = installed.Contains("Segoe Fluent Icons") ? "Segoe Fluent Icons"
-                  : installed.Contains("Segoe MDL2 Assets") ? "Segoe MDL2 Assets" : null;
+                foreach (var f in fc.Families) installedFonts.Add(f.Name);
+            ApplyFont("segoe");
+            icons = installedFonts.Contains("Segoe Fluent Icons") ? "Segoe Fluent Icons"
+                  : installedFonts.Contains("Segoe MDL2 Assets") ? "Segoe MDL2 Assets" : null;
+        }
+
+        public static readonly string[] FontNames = { "segoe", "inter", "titillium" };
+        public static readonly string[] FontLabels = { "Segoe", "Inter", "Titillium" };
+
+        /// <summary>Picks the text family: Segoe UI Variable, Inter or Titillium Web (all optional).</summary>
+        public static void ApplyFont(string name)
+        {
+            string wantUi, wantSemi;
+            if (name == "inter") { wantUi = "Inter"; wantSemi = "Inter SemiBold"; }
+            else if (name == "titillium") { wantUi = "Titillium Web"; wantSemi = "Titillium Web SemiBold"; }
+            else { wantUi = "Segoe UI Variable Text"; wantSemi = "Segoe UI Variable Text Semibold"; }
+
+            if (installedFonts == null || !installedFonts.Contains(wantUi)) wantUi = "Segoe UI";
+            if (installedFonts == null || !installedFonts.Contains(wantSemi)) wantSemi = wantUi;
+            if (installedFonts != null && !installedFonts.Contains(wantUi)) wantUi = SystemFonts.MessageBoxFont.FontFamily.Name;
+            semiStyle = wantSemi == wantUi ? FontStyle.Bold : FontStyle.Regular;
+            ui = wantUi;
+            semi = wantSemi;
         }
 
         public static bool HasIcons { get { return icons != null; } }

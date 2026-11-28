@@ -29,6 +29,9 @@ namespace Gili
                     Theme.Apply((string)value);
                     UpdateGlass();
                     break;
+                case "font":
+                    Theme.ApplyFont((string)value);
+                    break;
                 case "weather":
                     nextWeatherUtc = DateTime.MinValue;
                     MaybeRefreshWeather();
@@ -106,6 +109,13 @@ namespace Gili
             string size = settings.Get("size", "m");
             Segmented("size", end + 18 + paint.Measure("Tamaño", Theme.Ui(12f)) + 10, y, new[] { "S", "M", "L" },
                       size == "s" ? 0 : size == "l" ? 2 : 1, true, i => SetSetting("size", i == 0 ? "s" : i == 2 ? "l" : "m"));
+
+            y += 38;
+            SettingLabel("Fuente", labelX, y, true);
+            string fontName = settings.Get("font", "segoe");
+            int fontIndex = Math.Max(0, Array.IndexOf(Theme.FontNames, fontName));
+            Segmented("font", controlX, y, Theme.FontLabels, fontIndex, true,
+                      i => SetSetting("font", Theme.FontNames[i]));
 
             y += 42;
             float x = labelX;

@@ -579,6 +579,8 @@ namespace Gili
                 paint.TextCenter(NotifAllApps ? "Las notificaciones de todas las apps aparecen aquí"
                                                : "Los mensajes de WhatsApp, Telegram, Teams, correo y más aparecen aquí",
                                  Theme.Ui(11.5f), Theme.Faint, w / 2, 152);
+                paint.TextCenter("Si no llegan, permite los avisos del sitio en el navegador", Theme.Ui(11f), Theme.Faint, w / 2, 176);
+                paint.TextCenter("candado de la barra de direcciones → Notificaciones → Permitir", Theme.Ui(11f), Theme.Faint, w / 2, 194);
                 if (quiet) paint.TextCenter("No molestar está activo en Windows", Theme.Ui(11.5f), Theme.Orange, w / 2, 176);
                 return;
             }

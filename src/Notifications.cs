@@ -39,8 +39,11 @@ namespace Gili
                                               "thunderbird", "zoom", "naver.line" };
         static readonly string[] Browsers = { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi" };
         // Web apps that notify through the browser count as chat when their site shows up in the toast.
-        static readonly string[] ChatSites = { "whatsapp", "telegram", "discord", "slack", "messenger", "instagram", "mail.google", "outlook" };
+        static readonly string[] ChatSites = { "whatsapp", "telegram", "discord", "slack", "messenger", "instagram",
+                                               "mail.google", "outlook", "teams", "signal" };
         static readonly Dictionary<string, Bitmap> logos = new Dictionary<string, Bitmap>();
+        static readonly string DbPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                                     @"Microsoft\Windows\Notifications\wpndatabase.db");
 
         public static UserNotificationListenerAccessStatus Access()
         {
@@ -51,6 +54,7 @@ namespace Gili
         public static List<NotifItem> Read()
         {
             var list = new List<NotifItem>();
+            var payloads = Payloads();
             foreach (var n in Await(UserNotificationListener.Current.GetNotificationsAsync(NotificationKinds.Toast)))
             {
                 var item = new NotifItem { Id = n.Id, Time = n.CreationTime.LocalDateTime };
@@ -76,7 +80,10 @@ namespace Gili
                 catch (Exception ex) { Log.Write("notif text: " + ex.Message); }
                 if (texts.Count > 0) item.Title = texts[0];
                 if (texts.Count > 1) item.Body = string.Join(" · ", texts.GetRange(1, texts.Count - 1));
-                item.Chat = IsChat(item.AppId + " " + item.AppName, string.Join(" ", texts));
+                item.Chat = IsChat(item.AppId + " " + item.AppName, string.Join(" ", texts), PayloadFor(payloads, item.Id));
+                if (Environment.GetEnvironmentVariable("NOTCH_NOTIF_DEBUG") == "1")
+                    Log.Write("notif " + item.Id + " [" + item.AppId + "] " + item.AppName + " chat=" + item.Chat +
+                              " text=" + item.Title + " | " + item.Body + " payload=" + Short(PayloadFor(payloads, item.Id)));
                 item.Logo = LogoFor(item.AppId, n.AppInfo);
                 list.Add(item);
             }
@@ -100,26 +107,33 @@ namespace Gili
         [DllImport("winsqlite3.dll", CharSet = CharSet.Unicode)] static extern int sqlite3_prepare16_v2(IntPtr db, string sql, int bytes, out IntPtr stmt, IntPtr tail);
         [DllImport("winsqlite3.dll")] static extern int sqlite3_step(IntPtr stmt);
         [DllImport("winsqlite3.dll")] static extern long sqlite3_column_int64(IntPtr stmt, int col);
+        [DllImport("winsqlite3.dll")] static extern IntPtr sqlite3_column_text(IntPtr stmt, int col);
+        [DllImport("winsqlite3.dll")] static extern int sqlite3_column_bytes(IntPtr stmt, int col);
         [DllImport("winsqlite3.dll")] static extern int sqlite3_finalize(IntPtr stmt);
         static IntPtr changeDb;
+
+        static IntPtr EnsureDb(string dbPath)
+        {
+            if (changeDb != IntPtr.Zero) return changeDb;
+            IntPtr db;
+            const int ReadOnly = 1;
+            if (sqlite3_open_v2(Encoding.UTF8.GetBytes(dbPath + "\0"), out db, ReadOnly, IntPtr.Zero) != 0)
+            {
+                if (db != IntPtr.Zero) sqlite3_close(db);
+                return IntPtr.Zero;
+            }
+            sqlite3_busy_timeout(db, 300);
+            changeDb = db;
+            return changeDb;
+        }
 
         /// <summary>A value that changes whenever a toast is added or removed; null when the database cannot be read.</summary>
         public static string ChangeKey(string dbPath)
         {
             try
             {
-                if (changeDb == IntPtr.Zero)
-                {
-                    IntPtr db;
-                    const int ReadOnly = 1;
-                    if (sqlite3_open_v2(Encoding.UTF8.GetBytes(dbPath + "\0"), out db, ReadOnly, IntPtr.Zero) != 0)
-                    {
-                        if (db != IntPtr.Zero) sqlite3_close(db);
-                        return null;
-                    }
-                    sqlite3_busy_timeout(db, 300);
-                    changeDb = db;
-                }
+                IntPtr db = EnsureDb(dbPath);
+                if (db == IntPtr.Zero) return null;
                 IntPtr stmt;
                 if (sqlite3_prepare16_v2(changeDb, "select count(*), coalesce(max(Id), 0) from Notification where Type = 'toast'", -1, out stmt, IntPtr.Zero) != 0)
                 {
@@ -141,16 +155,63 @@ namespace Gili
             }
         }
 
-        static bool IsChat(string app, string text)
+        static bool IsChat(string app, string text, string payload)
         {
             app = app.ToLowerInvariant();
             foreach (var c in ChatApps) if (app.Contains(c)) return true;
             bool browser = false;
             foreach (var b in Browsers) if (app.Contains(b)) { browser = true; break; }
             if (!browser) return false;
-            text = text.ToLowerInvariant();
-            foreach (var s in ChatSites) if (text.Contains(s)) return true;
+
+            // Browser toasts carry the site in the launch attribute of their payload (WhatsApp Web,
+            // Telegram Web, ...), which is far more reliable than the visible text.
+            string haystack = (text + " " + (payload ?? "")).ToLowerInvariant();
+            foreach (var s in ChatSites) if (haystack.Contains(s)) return true;
             return false;
+        }
+
+        static string PayloadFor(Dictionary<uint, string> payloads, uint id)
+        {
+            string payload;
+            return payloads.TryGetValue(id, out payload) ? payload : "";
+        }
+
+        static string Short(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            s = s.Replace("\r", " ").Replace("\n", " ");
+            while (s.Contains("  ")) s = s.Replace("  ", " ");
+            return s.Length > 300 ? s.Substring(0, 300) : s;
+        }
+
+        /// <summary>The launch attribute of every toast, from the notification database (site/extension that posted it).</summary>
+        static Dictionary<uint, string> Payloads()
+        {
+            var map = new Dictionary<uint, string>();
+            try
+            {
+                IntPtr db = EnsureDb(DbPath);
+                if (db == IntPtr.Zero) return map;
+                IntPtr stmt;
+                if (sqlite3_prepare16_v2(db, "select Id, Payload from Notification where Type = 'toast'", -1, out stmt, IntPtr.Zero) != 0)
+                    return map;
+                try
+                {
+                    while (sqlite3_step(stmt) == 100)
+                    {
+                        long id = sqlite3_column_int64(stmt, 0);
+                        IntPtr text = sqlite3_column_text(stmt, 1);
+                        int size = sqlite3_column_bytes(stmt, 1);
+                        if (text == IntPtr.Zero || size <= 0) continue;
+                        var bytes = new byte[size];
+                        Marshal.Copy(text, bytes, 0, size);
+                        map[(uint)id] = Encoding.UTF8.GetString(bytes);
+                    }
+                }
+                finally { sqlite3_finalize(stmt); }
+            }
+            catch (Exception ex) { Log.Write("notif payloads: " + ex.Message); }
+            return map;
         }
 
         static string Clean(string s)
@@ -228,7 +289,7 @@ namespace Gili
         FileSystemWatcher notifWatcher;
         UserNotificationListenerAccessStatus notifAccess = UserNotificationListenerAccessStatus.Allowed;
         bool notifPrimed, notifBusy, notifAgain, notifAgainForced;
-        int unreadNotifs, notifBurst;
+        int unreadNotifs, notifBurst, hiddenNotifs;
         DateTime nextNotifPollUtc, nextNotifReadUtc;
         string notifKey; // last ChangeKey seen; only touched by the fetch worker (one at a time)
 
@@ -338,6 +399,7 @@ namespace Gili
             if (demoActive) return; // the self-test shows sample messages, never the real ones
             if (list == null || !NotifEnabled) { Kick(); return; }
             var visible = list.FindAll(n => n.Chat || NotifAllApps);
+            hiddenNotifs = Math.Max(0, list.Count - visible.Count);
             var fresh = new List<NotifItem>();
             if (notifPrimed)
                 foreach (var n in visible)
@@ -502,6 +564,16 @@ namespace Gili
             bool quiet = !demoActive && Native.DoNotDisturb(); // the demo shows toasts, so it must not claim quiet mode
             if (notifs.Count == 0)
             {
+                if (hiddenNotifs > 0)
+                {
+                    paint.Icon(Theme.IconBell, 24, Theme.Faint, w / 2, 96);
+                    paint.TextCenter(hiddenNotifs + (hiddenNotifs == 1 ? " notificación oculta" : " notificaciones ocultas"),
+                                     Theme.Semi(14f), Theme.Sub, w / 2, 130);
+                    paint.TextCenter("Puede que incluyan chats del navegador (Opera, Chrome…)", Theme.Ui(11.5f), Theme.Faint, w / 2, 152);
+                    PillButton(new RectangleF(w / 2 - 75, 174, 150, 30), "notifAll", "Ver todas", Theme.Fill, Theme.Text,
+                               delegate { SetSetting("notif.all", true); });
+                    return;
+                }
                 paint.Icon(quiet ? Theme.IconBellOff : Theme.IconBell, 24, Theme.Faint, w / 2, 96);
                 paint.TextCenter("Sin mensajes", Theme.Semi(14f), Theme.Sub, w / 2, 130);
                 paint.TextCenter(NotifAllApps ? "Las notificaciones de todas las apps aparecen aquí"
@@ -511,7 +583,7 @@ namespace Gili
                 return;
             }
 
-            string head = "Notificaciones · " + notifs.Count;
+            string head = "Notificaciones · " + notifs.Count + (hiddenNotifs > 0 ? " · " + hiddenNotifs + " ocultas" : "");
             paint.Text(head, Theme.Ui(11.5f), Theme.Sub, 20, 54);
             if (quiet)
             {

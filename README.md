@@ -15,6 +15,9 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 - **Tiempo**: Open-Meteo (global, sin clave), con hora a hora.
 - **Estantería**: arrastra archivos y recógelos luego.
 - **Notificaciones**: mensajes de WhatsApp, Telegram, Teams, correo, etc.
+  Los chats web del navegador (WhatsApp/Telegram en Opera, Chrome…) se detectan
+  por el sitio que origina el aviso, no solo por el nombre de la app. Si algo
+  queda oculto, la pestaña ofrece **Ver todas**.
 - **Portapapeles**: historial de texto, imágenes y archivos.
 - **Ajustes** en español: tema, forma, tamaño, **tipografía (Segoe UI Variable,
   Inter o Titillium Web)**, visualizador, letra, autoinicio, agentes,

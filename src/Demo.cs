@@ -11,7 +11,7 @@ namespace Gili
         List<KeyValuePair<int, Action>> demoSteps;
         int demoIndex;
         MediaInfo demoSavedMedia;
-        bool demoStartedTimer, demoActive, demoEyes, videoRecording;
+        bool demoStartedTimer, demoActive, videoRecording;
 
         /// <summary>Pretends something is playing (keeping the real artwork) so the music views can be shown.</summary>
         void DemoMedia()
@@ -73,14 +73,6 @@ namespace Gili
                 }),
                 Step(3000, delegate { ShowFeed(View.Device, 2.8, "monIn", "Monitor tersambung", "2 layar", false); }),
                 Step(3000, delegate { ShowFeed(View.Saver, 2.8, "on", "Hemat baterai aktif", "Aktivitas latar dikurangi", false); }),
-                Step(10, delegate { DismissToast(); demoEyes = true; lastLivelyUtc = DateTime.UtcNow.AddMinutes(-1); }), // let the eyes take over
-                Step(3000, delegate { SetMood(Mood.Neutral, 2.9); Kick(); }),
-                Step(3000, delegate { SetMood(Mood.Happy, 2.9); }),
-                Step(3000, delegate { SetMood(Mood.Sad, 2.9); }),
-                Step(3000, delegate { SetMood(Mood.Surprised, 2.9); }),
-                Step(3000, delegate { SetMood(Mood.Sleepy, 2.9); }),
-                Step(3600, delegate { SetMood(Mood.Asleep, 3.5); }),
-                Step(10, delegate { demoEyes = false; tempMoodUntil = DateTime.MinValue; Kick(); }),
                 Step(3400, delegate
                 {
                     DemoMedia();

@@ -36,18 +36,11 @@ namespace Gili
             monitorCount = Screen.AllScreens.Length;
             Guid saver = Native.PowerSavingStatusGuid;
             powerNotifySaver = Native.RegisterPowerSettingNotification(Handle, ref saver, 0);
-            SystemEvents.PowerModeChanged += OnPowerModeChanged;
         }
 
         void StopFeeds()
         {
-            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             if (powerNotifySaver != IntPtr.Zero) Native.UnregisterPowerSettingNotification(powerNotifySaver);
-        }
-
-        void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
-        {
-            if (e.Mode == PowerModes.Resume) Post(() => SetMood(Mood.Surprised, 6)); // "oh, we're back!"
         }
 
         FeedEvent ShowFeed(View view, double seconds, string kind, string title, string detail, bool interactive)
@@ -84,7 +77,6 @@ namespace Gili
                 bool lan = s.Kind == NetKind.Ethernet;
                 ShowFeed(View.Network, 3.2, lan ? "ethOn" : "wifiOn",
                          lan ? "Red conectada" : !prev.Internet && !newLink ? "Internet de vuelta" : "Wi-Fi conectado", name, false);
-                SetMood(Mood.Happy, 20);
             }
         }
 
@@ -104,7 +96,6 @@ namespace Gili
             bool ears = formFactor == 3 || formFactor == 5;
             ShowFeed(View.Device, 3.4, ears ? "headphones" : "speaker",
                      ears ? (formFactor == 5 ? "Auriculares conectados" : "Cascos conectados") : "Sonido por el altavoz", device, false);
-            if (ears) SetMood(Mood.Happy, 20);
         }
 
         // ---- USB drives & monitors ------------------------------------------------------------------
@@ -129,7 +120,6 @@ namespace Gili
             catch (Exception ex) { Log.Write("drive info: " + ex.Message); }
             var e = ShowFeed(View.Device, 6, "usbIn", title, (label.Length > 0 ? label + " " : "") + "(" + letter + ":)", true);
             if (e != null) e.Path = root;
-            SetMood(Mood.Surprised, 5);
         }
 
         void OpenDrive(string root)
@@ -146,7 +136,6 @@ namespace Gili
             bool more = n > monitorCount;
             monitorCount = n;
             ShowFeed(View.Device, 3.2, more ? "monIn" : "monOut", more ? "Monitor conectado" : "Monitor desconectado", n + (n == 1 ? " pantalla" : " pantallas"), false);
-            if (more) SetMood(Mood.Surprised, 5);
         }
 
         // ---- battery saver --------------------------------------------------------------------------

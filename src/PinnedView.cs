@@ -3,7 +3,7 @@ using System.Drawing;
 
 namespace Gili
 {
-    /// <summary>The pinned tab's summary in the collapsed island (replaces the mascot eyes).</summary>
+    /// <summary>The pinned tab's summary in the collapsed island.</summary>
     partial class IslandForm
     {
         const char PinIcon = '\uE718';

@@ -52,7 +52,6 @@ namespace Gili
                 case View.Network: DrawNetwork(w, h, now); break;
                 case View.Device: DrawDevice(w, h, now); break;
                 case View.Saver: DrawSaver(w, h, now); break;
-                case View.Eyes: DrawEyes(w - UnreadExtra(), h, now); DrawUnreadBadge(w - 8, h / 2); break;
                 case View.Pinned: DrawPinned(w, h); break;
                 case View.MeetingSoon: DrawMeetingSoon(w, h); break;
                 case View.Brightness: DrawBrightness(w, h); break;

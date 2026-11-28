@@ -164,17 +164,8 @@ namespace Gili
                 Step(1100, delegate { ShowFeed(View.Device, 1.1, "headphones", "Headphone tersambung", "Galaxy Buds2", false); }),
                 Step(1100, delegate { ShowFeed(View.Device, 1.1, "usbIn", "Flashdisk terpasang", "DATA (E:)", false); }),
                 Step(900, delegate { DismissToast(); brightness = 40; brightnessBar.Snap(0.4f); OnBrightness(85); }),
-                Step(700, Cue("Maskot dengan mood", "mengikuti kursor & suasana laptop", delegate
-                {
-                    DismissToast(); demoEyes = true; lastLivelyUtc = DateTime.UtcNow.AddMinutes(-1); SetMood(Mood.Neutral, 0.7);
-                })),
-                Step(700, delegate { SetMood(Mood.Happy, 0.7); }),
-                Step(700, delegate { SetMood(Mood.Sad, 0.7); }),
-                Step(700, delegate { SetMood(Mood.Surprised, 0.7); }),
-                Step(900, delegate { SetMood(Mood.Asleep, 0.9); }),
                 Step(900, Cue("Pilihan tema", "Hitam · Adaptif · Terang · Ramadan · Liquid Glass", delegate
                 {
-                    demoEyes = false; tempMoodUntil = DateTime.MinValue;
                     SetSetting("theme", "adaptif"); Expand(0);
                 })),
                 Step(900, delegate { SetSetting("theme", "terang"); }),

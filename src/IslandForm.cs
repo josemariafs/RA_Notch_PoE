@@ -14,7 +14,7 @@ using WinTimer = System.Windows.Forms.Timer;
 
 namespace Gili
 {
-    enum View { Idle, Media, Timer, PrayerSoon, Volume, Charge, LowBattery, Track, Privacy, TimerDone, Adzan, Info, Expanded, Hint, Lyric, Clip, Rain, Network, Device, Saver, Eyes, Meeting, MeetingSoon, Brightness, Notif, Pinned }
+    enum View { Idle, Media, Timer, PrayerSoon, Volume, Charge, LowBattery, Track, Privacy, TimerDone, Adzan, Info, Expanded, Hint, Lyric, Clip, Rain, Network, Device, Saver, Meeting, MeetingSoon, Brightness, Notif, Pinned }
 
     /// <summary>A short-lived "live activity" that temporarily takes over the island.</summary>
     class Toast
@@ -154,7 +154,7 @@ namespace Gili
             leaveTimer.Tick += delegate
             {
                 leaveTimer.Stop();
-                if (!pointerInside && expanded && Environment.GetEnvironmentVariable("NOTCH_KEEP_OPEN") != "1") { expanded = false; MarkLively(); Kick(); }
+                if (!pointerInside && expanded && Environment.GetEnvironmentVariable("NOTCH_KEEP_OPEN") != "1") { expanded = false; Kick(); }
             };
             fullscreenTimer.Interval = 350;
             fullscreenTimer.Tick += delegate { fullscreenTimer.Stop(); CheckFullscreen(); };
@@ -218,7 +218,6 @@ namespace Gili
             StartClipboard();
             StartNotifications();
             StartHerdr();
-            StartMascot();
             StartBrightness();
             StartStats();
             UpdateGlass();
@@ -428,11 +427,10 @@ namespace Gili
         {
             if (expanded) return View.Expanded;
             if (toast != null) return toast.View;
-            if (demoEyes) return View.Eyes;
             if ((AutoHide || SmartQuiet()) && !revealed) return View.Hint;
             if (MediaVisible()) return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
             if (PinnedPage >= 0) return View.Pinned;
-            return EyesWanted() ? View.Eyes : View.Idle;
+            return View.Idle;
         }
 
         bool BubbleWanted()
@@ -457,7 +455,6 @@ namespace Gili
                 case View.Network: return new SizeF(330, 46);
                 case View.Device: return new SizeF(360, 46);
                 case View.Saver: return new SizeF(320, 46);
-                case View.Eyes: return new SizeF(124 + UnreadExtra(), 38);
                 case View.Pinned: return new SizeF(PinnedWidth(), 38);
                 case View.MeetingSoon: return new SizeF(260 + PrivacyExtra(), 36);
                 case View.Brightness: return new SizeF(300, 44);
@@ -530,7 +527,7 @@ namespace Gili
         bool SpringsMoving(DateTime now)
         {
             return !sw.Settled || !sh.Settled || !sr.Settled || !bubble.Settled || !opacity.Settled ||
-                   !pageSpring.Settled || !volumeBar.Settled || !topGap.Settled || !lyricScroll.Settled || !clipScroll.Settled || !notifScroll.Settled || !agendaScroll.Settled || !brightnessBar.Settled || !agentScroll.Settled || EyeSpringsMoving() || bgColor != TargetBg() ||
+                   !pageSpring.Settled || !volumeBar.Settled || !topGap.Settled || !lyricScroll.Settled || !clipScroll.Settled || !notifScroll.Settled || !agendaScroll.Settled || !brightnessBar.Settled || !agentScroll.Settled || bgColor != TargetBg() ||
                    (now - switchedUtc).TotalSeconds < 0.45 ||
                    (toast != null && (now - toast.Shown).TotalSeconds < 1.0);
         }
@@ -540,7 +537,7 @@ namespace Gili
             var now = DateTime.UtcNow;
             float dt = (float)Math.Min(0.05, Math.Max(0.001, (now - lastFrameUtc).TotalSeconds));
             lastFrameUtc = now;
-            sw.Step(dt); sh.Step(dt); sr.Step(dt); bubble.Step(dt); opacity.Step(dt); pageSpring.Step(dt); volumeBar.Step(dt); topGap.Step(dt); lyricScroll.Step(dt); clipScroll.Step(dt); notifScroll.Step(dt); agendaScroll.Step(dt); brightnessBar.Step(dt); agentScroll.Step(dt); StepEyes(dt);
+            sw.Step(dt); sh.Step(dt); sr.Step(dt); bubble.Step(dt); opacity.Step(dt); pageSpring.Step(dt); volumeBar.Step(dt); topGap.Step(dt); lyricScroll.Step(dt); clipScroll.Step(dt); notifScroll.Step(dt); agendaScroll.Step(dt); brightnessBar.Step(dt); agentScroll.Step(dt);
             bgColor = StepColor(bgColor, TargetBg(), dt);
             UpdateBands(dt, now);
             UpdateLyrics(now);
@@ -565,8 +562,7 @@ namespace Gili
             bool live = VisualizerVisible() || now < glowUntil || (expanded && page == 0 && mediaInfo.Playing) ||
                         (expanded && page == AgentsPage) ||
                         (LyricsReady && mediaInfo.Playing && (current == View.Media || current == View.Lyric)) ||
-                        (toast != null && IsAnimatedToast(current) && (now - toast.Shown).TotalSeconds < 3.5) ||
-                        (current == View.Eyes && CurrentMood() == Mood.Asleep);
+                        (toast != null && IsAnimatedToast(current) && (now - toast.Shown).TotalSeconds < 3.5);
             if (!moving && !live) frameTimer.Stop();
             else frameTimer.Interval = moving ? 15 : 33;
         }
@@ -854,7 +850,6 @@ namespace Gili
             hoverTimer.Stop();
             leaveTimer.Stop();
             leaveTimer.Start();
-            MarkLively();
             if (hoverId != null) { hoverId = null; Kick(); }
         }
 
@@ -1021,13 +1016,12 @@ namespace Gili
             {
                 var t = ShowToast(View.Charge, 3.2, 2, false);
                 if (t != null) { t.Flag = ac; t.Data = ac ? "plug" : "unplug"; }
-                if (ac) { Pulse(Theme.Green, 1.8); SetMood(Mood.Happy, 25); }
+                if (ac) { Pulse(Theme.Green, 1.8); }
             }
             else if (ac && level >= 100 && prevLevel < 100)
             {
                 var t = ShowToast(View.Charge, 4.5, 2, false);
                 if (t != null) { t.Flag = true; t.Data = "full"; }
-                SetMood(Mood.Happy, 25);
             }
             else if (!ac && ((prevLevel > 20 && level <= 20) || (prevLevel > 10 && level <= 10) || (prevLevel > 5 && level <= 5)))
             {
@@ -1057,7 +1051,6 @@ namespace Gili
             MaybeRefreshWeather();
             CheckRain();
             CheckNotifPoll();
-            userIdleSeconds = Native.IdleSeconds();
 
             string minute = local.ToString("HHmm", Inv);
             bool redraw = minute != lastMinute;
@@ -1171,7 +1164,6 @@ namespace Gili
         {
             toastTimer.Stop();
             toast = null;
-            MarkLively();
             Kick();
         }
 

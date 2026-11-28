@@ -148,8 +148,7 @@ namespace Gili
             x = Toggle("tgWeather", x + 6, y, "Tiempo", WeatherEnabled, delegate { SetSetting("weather", !WeatherEnabled); });
             Toggle("tgClip", x + 6, y, "Portapapeles", ClipboardEnabled, delegate { SetSetting("clipboard", !ClipboardEnabled); });
             y += 34;
-            x = Toggle("tgMascot", labelX, y, "Mascota", MascotEnabled, delegate { SetSetting("mascot", !MascotEnabled); });
-            x = Toggle("tgHerdr", x + 6, y, "Agentes", HerdrEnabled, delegate { SetSetting("herdr", !HerdrEnabled); });
+            x = Toggle("tgHerdr", labelX, y, "Agentes", HerdrEnabled, delegate { SetSetting("herdr", !HerdrEnabled); });
             Toggle("tgNotif", x + 6, y, "Avisos", NotifEnabled, delegate { SetSetting("notif", !NotifEnabled); });
             y += 34;
             x = Toggle("tgNotifText", labelX, y, "Contenido", NotifContent, delegate { SetSetting("notif.content", !NotifContent); });

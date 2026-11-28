@@ -362,7 +362,6 @@ namespace Gili
         {
             if (Native.DoNotDisturb())
             {
-                if (current == View.Eyes) SetMood(Mood.Surprised, 2.5); // a silent glance, nothing pops up
                 return;
             }
             bool burst = toast != null && toast.View == View.Notif;
@@ -371,7 +370,6 @@ namespace Gili
             notifBurst = burst ? notifBurst + count : count;
             t.Data = item;
             Pulse(AppColor(item), 1.2);
-            SetMood(Mood.Happy, 25); // still smiling when the eyes come back after the toast
         }
 
         void OpenNotifApp(NotifItem item)

@@ -673,7 +673,7 @@ namespace Gili
             Native.UpdateLayeredWindow(Handle, IntPtr.Zero, ref dst, ref size, memDC, ref src, 0, ref blend, Native.ULW_ALPHA);
         }
 
-        bool Notch { get { return settings.Get("shape", "float") == "notch"; } }
+        bool Notch { get { return settings.Get("shape", "notch") == "notch"; } }
 
         float SizeFactor()
         {
@@ -700,7 +700,7 @@ namespace Gili
         }
 
         /// <summary>Radius of the concave fillets that blend the notch into the top edge of the screen.</summary>
-        const float NotchEar = 11f;
+        const float NotchEar = 16f;
 
         void DrawShadow(RectangleF r, float radius)
         {

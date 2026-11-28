@@ -14,7 +14,7 @@ using WinTimer = System.Windows.Forms.Timer;
 
 namespace Gili
 {
-    enum View { Idle, Media, Timer, PrayerSoon, Volume, Charge, LowBattery, Track, Privacy, TimerDone, Adzan, Info, Expanded, Hint, Lyric, Clip, Rain, Network, Device, Saver, Eyes, Meeting, MeetingSoon, Brightness, Notif }
+    enum View { Idle, Media, Timer, PrayerSoon, Volume, Charge, LowBattery, Track, Privacy, TimerDone, Adzan, Info, Expanded, Hint, Lyric, Clip, Rain, Network, Device, Saver, Eyes, Meeting, MeetingSoon, Brightness, Notif, Pinned }
 
     /// <summary>A short-lived "live activity" that temporarily takes over the island.</summary>
     class Toast
@@ -431,6 +431,7 @@ namespace Gili
             if (demoEyes) return View.Eyes;
             if ((AutoHide || SmartQuiet()) && !revealed) return View.Hint;
             if (MediaVisible()) return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
+            if (PinnedPage >= 0) return View.Pinned;
             return EyesWanted() ? View.Eyes : View.Idle;
         }
 
@@ -457,6 +458,7 @@ namespace Gili
                 case View.Device: return new SizeF(360, 46);
                 case View.Saver: return new SizeF(320, 46);
                 case View.Eyes: return new SizeF(124 + UnreadExtra(), 38);
+                case View.Pinned: return new SizeF(PinnedWidth(), 38);
                 case View.MeetingSoon: return new SizeF(260 + PrivacyExtra(), 36);
                 case View.Brightness: return new SizeF(300, 44);
                 case View.Meeting: return new SizeF(372, 116);
@@ -1061,7 +1063,7 @@ namespace Gili
             bool redraw = minute != lastMinute;
             lastMinute = minute;
             if (expanded || DesiredView() != current) redraw = true;
-            if (redraw) Kick();
+            if (redraw || current == View.Pinned) Kick();
         }
 
         void CheckAdzan(DateTime local)

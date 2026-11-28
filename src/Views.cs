@@ -53,6 +53,7 @@ namespace Gili
                 case View.Device: DrawDevice(w, h, now); break;
                 case View.Saver: DrawSaver(w, h, now); break;
                 case View.Eyes: DrawEyes(w - UnreadExtra(), h, now); DrawUnreadBadge(w - 8, h / 2); break;
+                case View.Pinned: DrawPinned(w, h); break;
                 case View.MeetingSoon: DrawMeetingSoon(w, h); break;
                 case View.Brightness: DrawBrightness(w, h); break;
                 case View.Meeting: DrawMeetingAlert(w, h); break;
@@ -336,6 +337,17 @@ namespace Gili
                 if (IslandTabs[i] == NotifPage && unreadNotifs > 0) paint.FillCircle(r.X + 23, r.Y + 6, 3.5f, Theme.Green);
                 if (IslandTabs[i] == AgentsPage && HasBlockedAgent()) paint.FillCircle(r.X + 23, r.Y + 6, 3.5f, Theme.Orange);
                 AddHit(r, "tab" + i, delegate { SetPage(IslandTabs[k]); });
+            }
+
+            if (page != SettingsPage)
+            {
+                var pr = new RectangleF(270, 12, 30, 26);
+                bool pinned = PinnedPage == page;
+                if (Hover("pin")) paint.FillRound(pr, 13, Theme.Fill);
+                if (pinned) paint.FillRound(pr, 13, Theme.WithAlpha(Theme.DefaultAccent, 0.2f));
+                paint.Icon(PinIcon, 13.5f, pinned ? Theme.DefaultAccent : Theme.Sub, pr.X + 15, pr.Y + 13);
+                int pinPage = page;
+                AddHit(pr, "pin", delegate { TogglePin(pinPage); });
             }
 
             float right = w - 18, cy = 25;

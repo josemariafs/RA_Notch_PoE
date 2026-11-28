@@ -19,6 +19,10 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 - **Ajustes** en español: tema, forma, tamaño, **tipografía (Segoe UI Variable,
   Inter o Titillium Web)**, visualizador, letra, autoinicio, agentes,
   notificaciones y más.
+- **Pinear pestañas**: el icono de pin del panel fija la pestaña actual; con una
+  pestaña fijada, la isla colapsada muestra su resumen (música, tiempo,
+  estantería, notificaciones, portapapeles o agentes) en lugar de los ojos.
+  Sin pin, muestra la hora y el tiempo. Clic en el resumen para abrir la pestaña.
 - **Modos del notch** (Ajustes → Modo del notch):
   - **Navegador**: notch normal en todas partes; línea fina *click-through* solo
     sobre navegadores.

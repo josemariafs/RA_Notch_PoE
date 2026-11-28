@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 
 namespace Gili
@@ -50,6 +51,10 @@ namespace Gili
                     notifPrimed = false; // re-list without announcing what was already there
                     FetchNotifs(true);
                     break;
+                case "herdr":
+                    if (HerdrEnabled) StartHerdr();
+                    else { herdrAgents = new List<HerdrAgent>(); herdrOnline = false; }
+                    break;
             }
             Kick();
         }
@@ -59,21 +64,21 @@ namespace Gili
             const float labelX = 18, controlX = 132;
             float y = 62;
 
-            SettingLabel("Tampilan", labelX, y, true);
-            Segmented("display", controlX, y, new[] { "Selalu tampil", "Sembunyi otomatis" }, AutoHide ? 1 : 0, true,
+            SettingLabel("Apariencia", labelX, y, true);
+            Segmented("display", controlX, y, new[] { "Siempre visible", "Ocultar solo" }, AutoHide ? 1 : 0, true,
                       i => SetSetting("display", i == 1 ? "auto" : "always"));
 
             y += 38;
             int delayIndex = 0;
             for (int i = 0; i < RevealDelays.Length; i++)
                 if (Math.Abs(RevealDelays[i] - RevealDelayMs) < Math.Abs(RevealDelays[delayIndex] - RevealDelayMs)) delayIndex = i;
-            SettingLabel("Muncul setelah", labelX, y, AutoHide);
-            Segmented("delay", controlX, y, new[] { "0,5 dtk", "1 dtk", "2 dtk", "3 dtk" }, delayIndex, AutoHide,
+            SettingLabel("Mostrar tras", labelX, y, AutoHide);
+            Segmented("delay", controlX, y, new[] { "0,5 s", "1 s", "2 s", "3 s" }, delayIndex, AutoHide,
                       i => SetSetting("revealDelay", RevealDelays[i]));
 
             y += 38;
-            SettingLabel("Buka panel", labelX, y, true);
-            Segmented("open", controlX, y, new[] { "Arahkan mouse", "Klik" }, settings.Get("open", "hover") == "click" ? 1 : 0, true,
+            SettingLabel("Abrir panel", labelX, y, true);
+            Segmented("open", controlX, y, new[] { "Al pasar", "Clic" }, settings.Get("open", "hover") == "click" ? 1 : 0, true,
                       i => SetSetting("open", i == 1 ? "click" : "hover"));
 
             y += 38;
@@ -94,38 +99,38 @@ namespace Gili
             paint.Text(Theme.Labels[themeIndex], Theme.Ui(12f), Theme.Sub, controlX + Theme.Names.Length * 30 + 6, y);
 
             y += 38;
-            SettingLabel("Bentuk", labelX, y, true);
-            float end = Segmented("shape", controlX, y, new[] { "Melayang", "Notch" }, Notch ? 1 : 0, true,
+            SettingLabel("Forma", labelX, y, true);
+            float end = Segmented("shape", controlX, y, new[] { "Flotante", "Notch" }, Notch ? 1 : 0, true,
                                   i => SetSetting("shape", i == 1 ? "notch" : "float"));
-            SettingLabel("Ukuran", end + 18, y, true);
+            SettingLabel("Tamaño", end + 18, y, true);
             string size = settings.Get("size", "m");
-            Segmented("size", end + 18 + paint.Measure("Ukuran", Theme.Ui(12f)) + 10, y, new[] { "S", "M", "L" },
+            Segmented("size", end + 18 + paint.Measure("Tamaño", Theme.Ui(12f)) + 10, y, new[] { "S", "M", "L" },
                       size == "s" ? 0 : size == "l" ? 2 : 1, true, i => SetSetting("size", i == 0 ? "s" : i == 2 ? "l" : "m"));
 
             y += 42;
             float x = labelX;
             x = Toggle("tgViz", x, y, "Visualizer", settings.GetBool("visualizer", true),
                        delegate { SetSetting("visualizer", !settings.GetBool("visualizer", true)); });
-            x = Toggle("tgLyrics", x + 6, y, "Lirik", LyricsEnabled, delegate { SetSetting("lyrics", !LyricsEnabled); });
-            x = Toggle("tgAdzan", x + 6, y, "Adzan", settings.GetBool("prayer.notify", true),
-                       delegate { SetSetting("prayer.notify", !settings.GetBool("prayer.notify", true)); });
-            Toggle("tgHint", x + 6, y, "Garis petunjuk", settings.GetBool("hintLine", true),
+            x = Toggle("tgLyrics", x + 6, y, "Letra", LyricsEnabled, delegate { SetSetting("lyrics", !LyricsEnabled); });
+            Toggle("tgHint", x + 6, y, "Línea guía", settings.GetBool("hintLine", true),
                    delegate { SetSetting("hintLine", !settings.GetBool("hintLine", true)); });
             y += 34;
-            x = Toggle("tgAuto", labelX, y, "Mulai bersama Windows", autoStartCached, delegate
+            x = Toggle("tgAuto", labelX, y, "Autoinicio", autoStartCached, delegate
             {
                 try { AutoStart.Enabled = !autoStartCached; }
                 catch (Exception ex) { Log.Write("autostart: " + ex.Message); }
                 RefreshAutoStart();
                 Kick();
             });
-            x = Toggle("tgWeather", x + 6, y, "Cuaca", WeatherEnabled, delegate { SetSetting("weather", !WeatherEnabled); });
-            x = Toggle("tgClip", x + 6, y, "Clipboard", ClipboardEnabled, delegate { SetSetting("clipboard", !ClipboardEnabled); });
-            Toggle("tgMascot", x + 6, y, "Maskot", MascotEnabled, delegate { SetSetting("mascot", !MascotEnabled); });
+            x = Toggle("tgWeather", x + 6, y, "Tiempo", WeatherEnabled, delegate { SetSetting("weather", !WeatherEnabled); });
+            Toggle("tgClip", x + 6, y, "Portapapeles", ClipboardEnabled, delegate { SetSetting("clipboard", !ClipboardEnabled); });
             y += 34;
-            x = Toggle("tgNotif", labelX, y, "Notifikasi pesan", NotifEnabled, delegate { SetSetting("notif", !NotifEnabled); });
-            x = Toggle("tgNotifText", x + 6, y, "Tampilkan isi", NotifContent, delegate { SetSetting("notif.content", !NotifContent); });
-            Toggle("tgNotifAll", x + 6, y, "Semua aplikasi", NotifAllApps, delegate { SetSetting("notif.all", !NotifAllApps); });
+            x = Toggle("tgMascot", labelX, y, "Mascota", MascotEnabled, delegate { SetSetting("mascot", !MascotEnabled); });
+            x = Toggle("tgHerdr", x + 6, y, "Agentes", HerdrEnabled, delegate { SetSetting("herdr", !HerdrEnabled); });
+            Toggle("tgNotif", x + 6, y, "Avisos", NotifEnabled, delegate { SetSetting("notif", !NotifEnabled); });
+            y += 34;
+            x = Toggle("tgNotifText", labelX, y, "Contenido", NotifContent, delegate { SetSetting("notif.content", !NotifContent); });
+            Toggle("tgNotifAll", x + 6, y, "Todas", NotifAllApps, delegate { SetSetting("notif.all", !NotifAllApps); });
         }
 
         void SettingLabel(string text, float x, float cy, bool enabled)

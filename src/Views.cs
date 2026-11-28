@@ -8,8 +8,8 @@ namespace Gili
     /// <summary>Drawing of every island view. All coordinates are DIPs relative to the view's top-left.</summary>
     partial class IslandForm
     {
-        static readonly string[] DayNames = { "Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab" };
-        static readonly string[] MonthNames = { "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des" };
+        static readonly string[] DayNames = { "Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb" };
+        static readonly string[] MonthNames = { "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic" };
         static readonly int[] CompactBands = { 1, 4, 7, 10, 14 };
         static readonly int[] TrackBands = { 2, 6, 10, 15 };
         static readonly Color Ink = Color.FromArgb(255, 22, 22, 24);
@@ -98,10 +98,10 @@ namespace Gili
 
         static string Countdown(TimeSpan left)
         {
-            if (left.TotalSeconds < 60) return "dalam " + Math.Max(1, (int)Math.Ceiling(left.TotalSeconds)) + " detik";
+            if (left.TotalSeconds < 60) return "en " + Math.Max(1, (int)Math.Ceiling(left.TotalSeconds)) + " s";
             int minutes = (int)Math.Ceiling(left.TotalMinutes);
-            if (minutes < 60) return "dalam " + minutes + " menit";
-            return "dalam " + (minutes / 60) + " jam " + (minutes % 60) + " menit";
+            if (minutes < 60) return "en " + minutes + " min";
+            return "en " + (minutes / 60) + " h " + (minutes % 60) + " min";
         }
 
         static string ModeName(PomoMode m)
@@ -127,8 +127,6 @@ namespace Gili
             float w = 16 + paint.Measure(ClockText(), Theme.Semi(13.5f)) + 16 + PrivacyExtra() + UnreadExtra();
             var wx = CurrentWeather();
             if (wx != null) w += 12 + 20 + paint.Measure(Temp(wx), Theme.Semi(12.5f));
-            string pt = IdlePrayerText();
-            if (pt != null) w += 24 + 14 + paint.Measure(pt, Theme.Ui(12.5f));
             return Math.Max(76, w);
         }
 
@@ -197,14 +195,6 @@ namespace Gili
                 WeatherArt.Draw(paint, wx.Code, x + 8, cy, 15, IsNight(DateTime.Now));
                 paint.Text(Temp(wx), Theme.Semi(12.5f), Theme.Sub, x + 19, cy);
             }
-            string pt = IdlePrayerText();
-            if (pt != null)
-            {
-                float right = w - 16 - PrivacyExtra() - UnreadExtra();
-                float tw = paint.Measure(pt, Theme.Ui(12.5f));
-                paint.TextRight(pt, Theme.Ui(12.5f), Theme.Sub, right, cy);
-                paint.Icon(Theme.IconMoon, 11.5f, Theme.Prayer, right - tw - 10, cy);
-            }
             DrawUnreadBadge(w - 16 - PrivacyExtra() + 4, cy);
             DrawPrivacyDot(w, cy);
         }
@@ -255,7 +245,7 @@ namespace Gili
             paint.FillRound(track, 3.5f, Theme.FillHover);
             if (level > 0.005f)
                 paint.FillRound(new RectangleF(track.X, track.Y, Math.Max(track.Height, track.Width * level), track.Height), 3.5f, muted ? Theme.Sub : Theme.Text);
-            paint.TextRight(muted ? "Bisu" : ((int)Math.Round(Ease.Clamp01(volumeBar.Target) * 100)).ToString(), Theme.Semi(13.5f), Theme.Text, w - 20, cy);
+            paint.TextRight(muted ? "Silencio" : ((int)Math.Round(Ease.Clamp01(volumeBar.Target) * 100)).ToString(), Theme.Semi(13.5f), Theme.Text, w - 20, cy);
         }
 
         void DrawTrack(float w, float h)
@@ -275,7 +265,7 @@ namespace Gili
             bool cam = toast.Flag;
             Color c = cam ? Theme.Green : Theme.Orange;
             paint.Icon(cam ? Theme.IconCam : Theme.IconMic, 14, c, 23, cy);
-            paint.Text(cam ? "Kamera aktif" : "Mikrofon aktif", Theme.Semi(13f), c, 39, cy);
+            paint.Text(cam ? "Cámara activa" : "Micrófono activo", Theme.Semi(13f), c, 39, cy);
             paint.Text(toast.Title, Theme.Ui(12.5f), Theme.Sub, w - 16, cy, 110, StringAlignment.Far);
         }
 
@@ -329,18 +319,23 @@ namespace Gili
 
         // ---- expanded -----------------------------------------------------------------------
 
+        static readonly int[] IslandTabs = { 0, WeatherPage, ShelfPage, NotifPage, ClipboardPage, AgentsPage, SettingsPage };
+        const char RobotIcon = '\uE99A';
+        static readonly char[] IslandTabIcons = { Theme.IconMusic, Theme.IconSun, Theme.IconFolder, Theme.IconBell, Theme.IconPaste, RobotIcon, Theme.IconSettings };
+
         void DrawExpanded(float w, float h, DateTime now)
         {
-            char[] tabs = { Theme.IconMusic, Theme.IconTimer, Theme.IconMoon, Theme.IconCalendar, Theme.IconSystem, Theme.IconBell, Theme.IconPaste, Theme.IconFolder, Theme.IconSettings };
             paint.FillRound(new RectangleF(14 + pageSpring.Value * 36, 12, 32, 26), 13, Theme.FillHover);
-            for (int i = 0; i < tabs.Length; i++)
+            for (int i = 0; i < IslandTabs.Length; i++)
             {
                 int k = i;
                 var r = new RectangleF(14 + i * 36, 12, 32, 26);
-                if (Hover("tab" + i) && i != page) paint.FillRound(r, 13, Theme.Fill);
-                paint.Icon(tabs[i], 14, i == page ? Theme.Text : Theme.Sub, r.X + 16, r.Y + 13);
-                if (i == NotifPage && unreadNotifs > 0) paint.FillCircle(r.X + 23, r.Y + 6, 3.5f, Theme.Green);
-                AddHit(r, "tab" + i, delegate { SetPage(k); });
+                bool on = IslandTabs[i] == page;
+                if (Hover("tab" + i) && !on) paint.FillRound(r, 13, Theme.Fill);
+                paint.Icon(IslandTabIcons[i], 14, on ? Theme.Text : Theme.Sub, r.X + 16, r.Y + 13);
+                if (IslandTabs[i] == NotifPage && unreadNotifs > 0) paint.FillCircle(r.X + 23, r.Y + 6, 3.5f, Theme.Green);
+                if (IslandTabs[i] == AgentsPage && HasBlockedAgent()) paint.FillCircle(r.X + 23, r.Y + 6, 3.5f, Theme.Orange);
+                AddHit(r, "tab" + i, delegate { SetPage(IslandTabs[k]); });
             }
 
             float right = w - 18, cy = 25;
@@ -366,7 +361,7 @@ namespace Gili
 
             float baseAlpha = paint.Alpha;
             bool baseCollect = collectHits;
-            for (int i = 0; i < tabs.Length; i++)
+            for (int i = 0; i < IslandTabs.Length; i++)
             {
                 float d = i - pageSpring.Value;
                 if (Math.Abs(d) >= 0.999f) continue;
@@ -375,19 +370,22 @@ namespace Gili
                 // Steep cross-fade: the old page is mostly gone before the new one shows, so they never muddle together.
                 paint.Alpha = baseAlpha * Ease.InOut(Ease.Clamp01(1 - Math.Abs(d) * 1.8f));
                 collectHits = baseCollect && Math.Abs(d) < 0.05f;
-                if (i == 0) DrawMediaPage(w, h, now);
-                else if (i == 1) DrawFocusPage(w, h, now);
-                else if (i == 2) DrawPrayerPage(w, h);
-                else if (i == AgendaPage) DrawAgendaPage(w, h);
-                else if (i == SystemPage) DrawSystemPage(w, h);
-                else if (i == NotifPage) DrawNotifPage(w, h);
-                else if (i == ClipboardPage) DrawClipboardPage(w, h);
-                else if (i == ShelfPage) DrawShelfPage(w, h);
-                else DrawSettingsPage(w, h);
+                DrawPage(IslandTabs[i], w, h, now);
                 g.Restore(state);
             }
             paint.Alpha = baseAlpha;
             collectHits = baseCollect;
+        }
+
+        void DrawPage(int id, float w, float h, DateTime now)
+        {
+            if (id == 0) DrawMediaPage(w, h, now);
+            else if (id == WeatherPage) DrawWeatherPage(w, h);
+            else if (id == ShelfPage) DrawShelfPage(w, h);
+            else if (id == NotifPage) DrawNotifPage(w, h);
+            else if (id == ClipboardPage) DrawClipboardPage(w, h);
+            else if (id == AgentsPage) DrawAgentsPage(w, h);
+            else DrawSettingsPage(w, h);
         }
 
         void DrawMediaPage(float w, float h, DateTime now)
@@ -396,8 +394,8 @@ namespace Gili
             if (!m.Present)
             {
                 paint.Icon(Theme.IconMusic, 24, Theme.Faint, w / 2, 98);
-                paint.TextCenter("Tidak ada yang diputar", Theme.Semi(14f), Theme.Sub, w / 2, 134);
-                paint.TextCenter("Putar lagu di Spotify, YouTube, atau aplikasi lain", Theme.Ui(11.5f), Theme.Faint, w / 2, 156);
+                paint.TextCenter("Nada en reproducción", Theme.Semi(14f), Theme.Sub, w / 2, 134);
+                paint.TextCenter("Reproduce algo en Spotify, YouTube u otra app", Theme.Ui(11.5f), Theme.Faint, w / 2, 156);
                 return;
             }
 
@@ -585,11 +583,13 @@ namespace Gili
             switch (p)
             {
                 case 2: return 238;           // prayer + Hijri/weather strip
+                case WeatherPage: return 262;
+                case AgentsPage: return 288;
                 case AgendaPage: return 250;
                 case NotifPage: return 250;
                 case ClipboardPage: return 226;
                 case ShelfPage: return 232;
-                case SettingsPage: return 352;
+                case SettingsPage: return 424;
                 default: return 212;
             }
         }

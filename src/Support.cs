@@ -13,7 +13,7 @@ namespace Gili
     {
         static readonly object sync = new object();
 
-        public static string Path { get { return System.IO.Path.Combine(Settings.Dir, "gili.log"); } }
+        public static string Path { get { return System.IO.Path.Combine(Settings.Dir, "notch.log"); } }
 
         public static void Write(string message)
         {
@@ -36,7 +36,7 @@ namespace Gili
     {
         public static string Dir
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Gili"); }
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RAMeSiAsNotch"); }
         }
 
         readonly Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -67,7 +67,7 @@ namespace Gili
             {
                 Directory.CreateDirectory(Dir);
                 var sb = new StringBuilder();
-                sb.AppendLine("# Gili settings. lat/lon/city = prayer location (edit, then tray > Muat ulang pengaturan).");
+                sb.AppendLine("# RA_MeSiAs's Notch settings. lat/lon/city = weather location (edit, then tray > Reload settings).");
                 var keys = new List<string>(values.Keys);
                 keys.Sort(StringComparer.OrdinalIgnoreCase);
                 foreach (var k in keys) sb.AppendLine(k + "=" + values[k]);
@@ -120,7 +120,7 @@ namespace Gili
     static class AutoStart
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string Name = "Gili";
+        const string Name = "RAMeSiAsNotch";
 
         public static bool Enabled
         {

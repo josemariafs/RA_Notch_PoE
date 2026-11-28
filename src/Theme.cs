@@ -12,6 +12,7 @@ namespace Gili
         // The palette is swapped by Apply(); everything reads these fields at draw time.
         public static Color Bg, Text, Sub, Faint, Fill, FillHover, Ink, Hint;
         public static Color Green, Orange, Red, Focus, Break, LongBreak, Prayer, DefaultAccent;
+        public static Color Working, Blocked, Done, Idle;
         public static int ShadowAlpha;
         public static bool IsLight, IsGlass;
 
@@ -33,6 +34,10 @@ namespace Gili
             LongBreak = Color.FromArgb(255, 90, 176, 255);
             Prayer = Color.FromArgb(255, 72, 220, 170);
             DefaultAccent = Color.FromArgb(255, 170, 150, 255);
+            Working = Color.FromArgb(255, 88, 196, 255);
+            Blocked = Color.FromArgb(255, 255, 184, 77);
+            Done = Color.FromArgb(255, 69, 212, 131);
+            Idle = Color.FromArgb(255, 150, 150, 160);
             ShadowAlpha = 24;
 
             if (IsLight)

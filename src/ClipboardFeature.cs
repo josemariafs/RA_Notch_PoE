@@ -30,11 +30,11 @@ namespace Gili
         {
             get
             {
-                if (Kind == ClipKind.Image) return "Gambar " + ImageSize.Width + "×" + ImageSize.Height;
+                if (Kind == ClipKind.Image) return "Imagen " + ImageSize.Width + "×" + ImageSize.Height;
                 if (Kind == ClipKind.Files)
                 {
                     var f = Files;
-                    return f.Length == 1 ? Path.GetFileName(f[0].TrimEnd('\\')) : f.Length + " file · " + Path.GetFileName(f[0].TrimEnd('\\'));
+                    return f.Length == 1 ? Path.GetFileName(f[0].TrimEnd('\\')) : f.Length + " archivos · " + Path.GetFileName(f[0].TrimEnd('\\'));
                 }
                 string t = Text.Replace("\r", " ").Replace("\n", " ").Replace("\t", " ").Trim();
                 while (t.Contains("  ")) t = t.Replace("  ", " ");
@@ -50,7 +50,7 @@ namespace Gili
     partial class IslandForm
     {
         const int MaxClips = 20, MaxImageClips = 6;
-        static readonly string ClipDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Gili", "clips");
+        static readonly string ClipDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RAMeSiAsNotch", "clips");
         readonly List<ClipItem> clips = new List<ClipItem>();
         readonly WinTimer clipTimer = new WinTimer { Interval = 150 };
         readonly Spring clipScroll = new Spring(0, 320, 32, 0.2f);
@@ -219,10 +219,10 @@ namespace Gili
             {
                 string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
                 Directory.CreateDirectory(dir);
-                string target = Path.Combine(dir, "Gili " + item.Time.ToString("yyyy-MM-dd HHmmss") + ".png");
+                string target = Path.Combine(dir, "Notch " + item.Time.ToString("yyyy-MM-dd HHmmss") + ".png");
                 File.Copy(item.ImagePath, target, true);
                 DismissToast();
-                ShowInfo(Theme.IconPin, Theme.Green, "Disimpan", "Gambar\\Screenshots", true);
+                ShowInfo(Theme.IconPin, Theme.Green, "Guardado", "Imágenes\\Capturas", true);
             }
             catch (Exception ex) { Log.Write("save clip: " + ex.Message); }
         }
@@ -237,10 +237,10 @@ namespace Gili
         static string Ago(DateTime t)
         {
             var d = DateTime.Now - t;
-            if (d.TotalSeconds < 60) return "baru";
-            if (d.TotalMinutes < 60) return (int)d.TotalMinutes + " mnt";
-            if (d.TotalHours < 24) return (int)d.TotalHours + " j";
-            return (int)d.TotalDays + " h";
+            if (d.TotalSeconds < 60) return "ahora";
+            if (d.TotalMinutes < 60) return (int)d.TotalMinutes + " min";
+            if (d.TotalHours < 24) return (int)d.TotalHours + " h";
+            return (int)d.TotalDays + " d";
         }
 
         // ---- views -------------------------------------------------------------------------------
@@ -272,16 +272,16 @@ namespace Gili
             if (item.Kind == ClipKind.Image)
             {
                 DrawClipBadge(item, new RectangleF(12, 10, 64, h - 20));
-                paint.Text("Gambar disalin", Theme.Semi(13.5f), Theme.Text, 88, h / 2 - 9);
+                paint.Text("Imagen copiada", Theme.Semi(13.5f), Theme.Text, 88, h / 2 - 9);
                 paint.Text(item.ImageSize.Width + "×" + item.ImageSize.Height, Theme.Ui(11.5f), Theme.Sub, 88, h / 2 + 10);
-                PillButton(new RectangleF(w - 18 - 76 - 8 - 62, h / 2 - 15, 76, 30), "clipSave", "Simpan", Theme.Fill, Theme.Text,
+                PillButton(new RectangleF(w - 18 - 76 - 8 - 62, h / 2 - 15, 76, 30), "clipSave", "Guardar", Theme.Fill, Theme.Text,
                            delegate { SaveClipImage(item); });
-                PillButton(new RectangleF(w - 18 - 62, h / 2 - 15, 62, 30), "clipOpen", "Buka", Theme.Fill, Theme.Text,
+                PillButton(new RectangleF(w - 18 - 62, h / 2 - 15, 62, 30), "clipOpen", "Abrir", Theme.Fill, Theme.Text,
                            delegate { OpenClipImage(item); });
                 return;
             }
             DrawClipBadge(item, new RectangleF(9, 8, 28, 28));
-            string title = item.Kind == ClipKind.Files ? (item.Files.Length == 1 ? "File disalin" : item.Files.Length + " file disalin") : "Teks disalin";
+            string title = item.Kind == ClipKind.Files ? (item.Files.Length == 1 ? "Archivo copiado" : item.Files.Length + " archivos copiados") : "Texto copiado";
             paint.Text(title, Theme.Semi(12.5f), Theme.Text, 46, 15);
             paint.Text(item.Preview, Theme.Ui(11.5f), Theme.Sub, 46, 30, w - 46 - 16, StringAlignment.Near);
         }
@@ -290,22 +290,22 @@ namespace Gili
         {
             if (!ClipboardEnabled)
             {
-                paint.TextCenter("Riwayat clipboard dimatikan", Theme.Semi(13.5f), Theme.Sub, w / 2, 110);
-                paint.TextCenter("Nyalakan di tab Pengaturan", Theme.Ui(11.5f), Theme.Faint, w / 2, 132);
+                paint.TextCenter("Historial del portapapeles desactivado", Theme.Semi(13.5f), Theme.Sub, w / 2, 110);
+                paint.TextCenter("Actívalo en la pestaña Ajustes", Theme.Ui(11.5f), Theme.Faint, w / 2, 132);
                 return;
             }
             if (clips.Count == 0)
             {
                 paint.Icon(Theme.IconPaste, 24, Theme.Faint, w / 2, 96);
-                paint.TextCenter("Belum ada yang disalin", Theme.Semi(14f), Theme.Sub, w / 2, 130);
-                paint.TextCenter("Teks, gambar, screenshot, dan file yang kamu salin muncul di sini", Theme.Ui(11.5f), Theme.Faint, w / 2, 152);
+                paint.TextCenter("Nada copiado todavía", Theme.Semi(14f), Theme.Sub, w / 2, 130);
+                paint.TextCenter("El texto, las imágenes y los archivos que copies aparecen aquí", Theme.Ui(11.5f), Theme.Faint, w / 2, 152);
                 return;
             }
 
-            paint.Text("Riwayat salin · " + clips.Count, Theme.Ui(11.5f), Theme.Sub, 20, 54);
+            paint.Text("Historial · " + clips.Count, Theme.Ui(11.5f), Theme.Sub, 20, 54);
             var clear = new RectangleF(w - 18 - 92, 43, 92, 22);
             if (Hover("clipClear")) paint.FillRound(clear, 11, Theme.Fill);
-            paint.TextCenter("Hapus semua", Theme.Ui(11.5f), Theme.Sub, clear.X + clear.Width / 2, clear.Y + 11);
+            paint.TextCenter("Borrar todo", Theme.Ui(11.5f), Theme.Sub, clear.X + clear.Width / 2, clear.Y + 11);
             AddHit(clear, "clipClear", delegate
             {
                 foreach (var c in clips) DeleteClipFile(c);
@@ -330,7 +330,7 @@ namespace Gili
                 else if (Hover(id) || Hover(del)) paint.FillRound(row, 10, Theme.Fill);
                 DrawClipBadge(item, new RectangleF(row.X + 6, row.Y + 3, item.Kind == ClipKind.Image ? 38 : 24, row.Height - 6));
                 float tx = row.X + (item.Kind == ClipKind.Image ? 54 : 40);
-                paint.Text(flash ? "Disalin lagi" : item.Preview, Theme.Ui(12.5f), flash ? Theme.Green : Theme.Text, tx, row.Y + row.Height / 2,
+                paint.Text(flash ? "Copiado otra vez" : item.Preview, Theme.Ui(12.5f), flash ? Theme.Green : Theme.Text, tx, row.Y + row.Height / 2,
                            row.Right - tx - 64, StringAlignment.Near);
                 if (Hover(id) || Hover(del))
                 {

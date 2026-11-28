@@ -18,32 +18,22 @@ namespace Gili
         bool RamadanToday(out int day) { return Hijri.IsRamadan(DateTime.Now, HijriAdjust, out day); }
         bool RamadanToday() { int d; return RamadanToday(out d); }
 
-        /// <summary>Hourly refresh (BMKG publishes 3-hour slots); retries sooner after a failure.</summary>
+        /// <summary>Hourly refresh from Open-Meteo; retries sooner after a failure.</summary>
         void MaybeRefreshWeather()
         {
             if (!WeatherEnabled || weatherBusy || DateTime.UtcNow < nextWeatherUtc) return;
-            if (!settings.Has("bmkg.adm4") && (!settings.Has("lat") || !settings.Has("lon"))) return;
+            if (!settings.Has("lat") || !settings.Has("lon")) return;
             weatherBusy = true;
-            string adm4 = settings.Get("bmkg.adm4", "");
             double lat = settings.GetDouble("lat", 0), lon = settings.GetDouble("lon", 0);
+            string city = settings.Get("city", "");
             ThreadPool.QueueUserWorkItem(delegate
             {
                 WeatherReport report = null;
-                string resolved = adm4;
-                try
-                {
-                    if (resolved.Length == 0) resolved = WeatherService.ResolveAdm4(lat, lon) ?? "";
-                    if (resolved.Length > 0) report = WeatherService.Fetch(resolved);
-                }
+                try { report = OpenMeteo.Fetch(lat, lon, city); }
                 catch (Exception ex) { Log.Write("weather: " + ex.Message); }
                 Post(() =>
                 {
                     weatherBusy = false;
-                    if (resolved.Length > 0 && resolved != settings.Get("bmkg.adm4", ""))
-                    {
-                        settings.Set("bmkg.adm4", resolved);
-                        settings.Save();
-                    }
                     nextWeatherUtc = DateTime.UtcNow.AddMinutes(report != null ? 60 : 10);
                     if (report != null) weather = report;
                     Kick();
@@ -97,7 +87,7 @@ namespace Gili
             float cy = h / 2;
             WeatherArt.Draw(paint, e.Code, 24, cy, 20, IsNight(e.Local));
             bool soon = e.Local <= DateTime.Now;
-            paint.Text(soon ? e.Desc + " sekarang" : e.Desc + " ~" + Hm(e.Local), Theme.Semi(13.5f), Theme.Text, 42, cy, w - 42 - 100, StringAlignment.Near);
+            paint.Text(soon ? e.Desc + " ahora" : e.Desc + " ~" + Hm(e.Local), Theme.Semi(13.5f), Theme.Text, 42, cy, w - 42 - 100, StringAlignment.Near);
             paint.TextRight(weather != null ? weather.Place : "", Theme.Ui(12f), Theme.Sub, w - 16, cy);
         }
 

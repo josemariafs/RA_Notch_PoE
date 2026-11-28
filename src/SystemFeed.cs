@@ -70,20 +70,20 @@ namespace Gili
             string name = s.Name.Length > 0 ? s.Name : prev.Name;
             if (s.Kind == NetKind.None)
             {
-                if (prev.Kind == NetKind.Ethernet) ShowFeed(View.Network, 3.2, "ethOff", "Kabel LAN dicabut", prev.Name, false);
-                else ShowFeed(View.Network, 3.4, "wifiOff", "Wi-Fi terputus", prev.Name, false);
+                if (prev.Kind == NetKind.Ethernet) ShowFeed(View.Network, 3.2, "ethOff", "Cable de red desconectado", prev.Name, false);
+                else ShowFeed(View.Network, 3.4, "wifiOff", "Wi-Fi desconectado", prev.Name, false);
                 return;
             }
             bool newLink = s.Kind != prev.Kind || s.Name != prev.Name;
             if (!s.Internet && (newLink || prev.Internet))
             {
-                ShowFeed(View.Network, 4, "noNet", "Tersambung, tanpa internet", name, false);
+                ShowFeed(View.Network, 4, "noNet", "Conectado, sin internet", name, false);
             }
             else if (s.Internet && (newLink || !prev.Internet))
             {
                 bool lan = s.Kind == NetKind.Ethernet;
                 ShowFeed(View.Network, 3.2, lan ? "ethOn" : "wifiOn",
-                         lan ? "LAN tersambung" : !prev.Internet && !newLink ? "Internet kembali" : "Wi-Fi tersambung", name, false);
+                         lan ? "Red conectada" : !prev.Internet && !newLink ? "Internet de vuelta" : "Wi-Fi conectado", name, false);
                 SetMood(Mood.Happy, 20);
             }
         }
@@ -103,7 +103,7 @@ namespace Gili
             if (m.Success) device = m.Groups[2].Value;
             bool ears = formFactor == 3 || formFactor == 5;
             ShowFeed(View.Device, 3.4, ears ? "headphones" : "speaker",
-                     ears ? (formFactor == 5 ? "Headset tersambung" : "Headphone tersambung") : "Suara lewat speaker", device, false);
+                     ears ? (formFactor == 5 ? "Auriculares conectados" : "Cascos conectados") : "Sonido por el altavoz", device, false);
             if (ears) SetMood(Mood.Happy, 20);
         }
 
@@ -116,14 +116,14 @@ namespace Gili
             string root = letter + ":\\";
             if (!arrived)
             {
-                ShowFeed(View.Device, 2.8, "usbOut", "Flashdisk dilepas", "(" + letter + ":)", false);
+                ShowFeed(View.Device, 2.8, "usbOut", "USB desconectado", "(" + letter + ":)", false);
                 return;
             }
-            string label = "", title = "Drive terpasang";
+            string label = "", title = "Unidad conectada";
             try
             {
                 var di = new DriveInfo(root);
-                if (di.DriveType == DriveType.Removable) title = "Flashdisk terpasang";
+                if (di.DriveType == DriveType.Removable) title = "USB conectado";
                 if (di.IsReady) label = di.VolumeLabel;
             }
             catch (Exception ex) { Log.Write("drive info: " + ex.Message); }
@@ -145,7 +145,7 @@ namespace Gili
             if (n == monitorCount) return;
             bool more = n > monitorCount;
             monitorCount = n;
-            ShowFeed(View.Device, 3.2, more ? "monIn" : "monOut", more ? "Monitor tersambung" : "Monitor dilepas", n + " layar", false);
+            ShowFeed(View.Device, 3.2, more ? "monIn" : "monOut", more ? "Monitor conectado" : "Monitor desconectado", n + (n == 1 ? " pantalla" : " pantallas"), false);
             if (more) SetMood(Mood.Surprised, 5);
         }
 
@@ -156,15 +156,15 @@ namespace Gili
             if (!saverKnown) { saverKnown = true; saverOn = on; return; }
             if (on == saverOn) return;
             saverOn = on;
-            ShowFeed(View.Saver, 3.2, on ? "on" : "off", on ? "Hemat baterai aktif" : "Hemat baterai nonaktif",
-                     on ? "Aktivitas latar dikurangi" : "", false);
+            ShowFeed(View.Saver, 3.2, on ? "on" : "off", on ? "Ahorro de batería activo" : "Ahorro de batería inactivo",
+                     on ? "Actividad en segundo plano reducida" : "", false);
         }
 
         static string TimeLeft(int seconds)
         {
             if (seconds <= 0) return "";
             int minutes = seconds / 60;
-            return minutes >= 60 ? "sisa ~" + (minutes / 60) + " j " + (minutes % 60) + " m" : "sisa ~" + minutes + " menit";
+            return minutes >= 60 ? "quedan ~" + (minutes / 60) + " h " + (minutes % 60) + " m" : "quedan ~" + minutes + " min";
         }
     }
 }

@@ -463,7 +463,7 @@ namespace Gili
 
         string NotifBody(NotifItem item)
         {
-            if (!NotifContent) return "Pesan baru";
+            if (!NotifContent) return "Mensaje nuevo";
             return item.Body.Length > 0 ? item.Body : item.AppName;
         }
 
@@ -472,7 +472,7 @@ namespace Gili
             var item = toast != null ? toast.Data as NotifItem : null;
             if (item == null) return;
             DrawNotifBadge(item, new RectangleF(12, h / 2 - 19, 38, 38));
-            string meta = notifBurst > 1 ? notifBurst + " pesan · " + item.AppName : item.AppName;
+            string meta = notifBurst > 1 ? notifBurst + " mensajes · " + item.AppName : item.AppName;
             float mw = Math.Min(130, paint.Measure(meta, Theme.Ui(11f)));
             paint.TextRight(meta, Theme.Ui(11f), Theme.Faint, w - 22, h / 2 - 9);
             paint.Text(NotifTitle(item), Theme.Semi(13.5f), Theme.Text, 60, h / 2 - 9, w - 60 - 22 - mw - 10, StringAlignment.Near);
@@ -484,16 +484,16 @@ namespace Gili
         {
             if (!NotifEnabled)
             {
-                paint.TextCenter("Notifikasi dimatikan", Theme.Semi(13.5f), Theme.Sub, w / 2, 110);
-                paint.TextCenter("Nyalakan di tab Pengaturan", Theme.Ui(11.5f), Theme.Faint, w / 2, 132);
+                paint.TextCenter("Notificaciones desactivadas", Theme.Semi(13.5f), Theme.Sub, w / 2, 110);
+                paint.TextCenter("Actívalas en la pestaña Ajustes", Theme.Ui(11.5f), Theme.Faint, w / 2, 132);
                 return;
             }
             if (notifAccess != UserNotificationListenerAccessStatus.Allowed)
             {
                 paint.Icon(Theme.IconBellOff, 24, Theme.Faint, w / 2, 92);
-                paint.TextCenter("Gili belum diizinkan membaca notifikasi", Theme.Semi(13.5f), Theme.Sub, w / 2, 126);
-                paint.TextCenter("Pengaturan Windows > Privasi > Notifikasi", Theme.Ui(11.5f), Theme.Faint, w / 2, 148);
-                PillButton(new RectangleF(w / 2 - 80, 168, 160, 30), "notifPerm", "Buka pengaturan", Theme.Fill, Theme.Text, delegate
+                paint.TextCenter("La isla no puede leer tus notificaciones", Theme.Semi(13.5f), Theme.Sub, w / 2, 126);
+                paint.TextCenter("Windows > Privacidad > Notificaciones", Theme.Ui(11.5f), Theme.Faint, w / 2, 148);
+                PillButton(new RectangleF(w / 2 - 80, 168, 160, 30), "notifPerm", "Abrir ajustes", Theme.Fill, Theme.Text, delegate
                 {
                     try { Process.Start("ms-settings:privacy-notifications"); }
                     catch (Exception ex) { Log.Write("notif settings: " + ex.Message); }
@@ -505,25 +505,25 @@ namespace Gili
             if (notifs.Count == 0)
             {
                 paint.Icon(quiet ? Theme.IconBellOff : Theme.IconBell, 24, Theme.Faint, w / 2, 96);
-                paint.TextCenter("Belum ada pesan", Theme.Semi(14f), Theme.Sub, w / 2, 130);
-                paint.TextCenter(NotifAllApps ? "Notifikasi dari semua aplikasi muncul di sini"
-                                               : "Pesan WhatsApp, Telegram, Teams, email, dan lainnya muncul di sini",
+                paint.TextCenter("Sin mensajes", Theme.Semi(14f), Theme.Sub, w / 2, 130);
+                paint.TextCenter(NotifAllApps ? "Las notificaciones de todas las apps aparecen aquí"
+                                               : "Los mensajes de WhatsApp, Telegram, Teams, correo y más aparecen aquí",
                                  Theme.Ui(11.5f), Theme.Faint, w / 2, 152);
-                if (quiet) paint.TextCenter("Jangan ganggu Windows sedang aktif", Theme.Ui(11.5f), Theme.Orange, w / 2, 176);
+                if (quiet) paint.TextCenter("No molestar está activo en Windows", Theme.Ui(11.5f), Theme.Orange, w / 2, 176);
                 return;
             }
 
-            string head = "Notifikasi · " + notifs.Count;
+            string head = "Notificaciones · " + notifs.Count;
             paint.Text(head, Theme.Ui(11.5f), Theme.Sub, 20, 54);
             if (quiet)
             {
                 float hx = 20 + paint.Measure(head, Theme.Ui(11.5f)) + 14;
                 paint.Icon(Theme.IconBellOff, 11f, Theme.Orange, hx + 5, 54);
-                paint.Text("Jangan ganggu", Theme.Ui(11.5f), Theme.Orange, hx + 15, 54);
+                paint.Text("No molestar", Theme.Ui(11.5f), Theme.Orange, hx + 15, 54);
             }
             var clear = new RectangleF(w - 18 - 92, 43, 92, 22);
             if (Hover("notifClear")) paint.FillRound(clear, 11, Theme.Fill);
-            paint.TextCenter("Hapus semua", Theme.Ui(11.5f), Theme.Sub, clear.X + clear.Width / 2, clear.Y + 11);
+            paint.TextCenter("Borrar todo", Theme.Ui(11.5f), Theme.Sub, clear.X + clear.Width / 2, clear.Y + 11);
             AddHit(clear, "notifClear", delegate { notifScroll.Snap(0); RemoveNotifs(new List<NotifItem>(notifs)); });
 
             const float top = 70, rowH = 46;

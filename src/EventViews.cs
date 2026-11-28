@@ -63,8 +63,8 @@ namespace Gili
             }
             else DrawPlug(24, cy, Ease.OutCubic(age / 0.5f) * 5, Theme.Sub);
 
-            string title = plug ? "Mengisi daya" : full ? "Baterai penuh" : low ? "Baterai lemah" : "Memakai baterai";
-            string detail = full ? "Cabut charger untuk menjaga baterai" : low ? "Colokkan charger" : unplug ? TimeLeft(batterySecondsLeft) : "";
+            string title = plug ? "Cargando" : full ? "Batería llena" : low ? "Batería baja" : "Con batería";
+            string detail = full ? "Desconecta el cargador para cuidarla" : low ? "Conecta el cargador" : unplug ? TimeLeft(batterySecondsLeft) : "";
             TwoLines(title, detail, low || plug || full ? c : Theme.Text, 42, w - 80, h);
 
             // battery on the right, with liquid
@@ -283,7 +283,7 @@ namespace Gili
                     if (inn && e.Path != null)
                     {
                         string root = e.Path;
-                        PillButton(new RectangleF(w - 16 - 64, cy - 15, 64, 30), "usbOpen", "Buka", Theme.Fill, Theme.Text, delegate { OpenDrive(root); });
+                        PillButton(new RectangleF(w - 16 - 64, cy - 15, 64, 30), "usbOpen", "Abrir", Theme.Fill, Theme.Text, delegate { OpenDrive(root); });
                     }
                     break;
                 }

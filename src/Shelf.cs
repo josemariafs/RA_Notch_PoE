@@ -154,12 +154,12 @@ namespace Gili
 
         void DrawShelfPage(float w, float h)
         {
-            paint.Text(shelf.Count == 0 ? "Shelf" : "Shelf · " + shelf.Count + " file", Theme.Ui(11.5f), Theme.Sub, 20, 54);
+            paint.Text(shelf.Count == 0 ? "Estantería" : "Estantería · " + shelf.Count + (shelf.Count == 1 ? " archivo" : " archivos"), Theme.Ui(11.5f), Theme.Sub, 20, 54);
             if (shelf.Count > 0)
             {
                 var clear = new RectangleF(w - 18 - 84, 43, 84, 22);
                 if (Hover("shelfClear")) paint.FillRound(clear, 11, Theme.Fill);
-                paint.TextCenter("Kosongkan", Theme.Ui(11.5f), Theme.Sub, clear.X + clear.Width / 2, clear.Y + 11);
+                paint.TextCenter("Vaciar", Theme.Ui(11.5f), Theme.Sub, clear.X + clear.Width / 2, clear.Y + 11);
                 AddHit(clear, "shelfClear", delegate { shelf.Clear(); SaveShelf(); Kick(); });
             }
 
@@ -174,10 +174,10 @@ namespace Gili
                 if (shelf.Count == 0 || dragOver)
                 {
                     paint.Icon(Theme.IconFolder, 22, edge, w / 2, zone.Y + zone.Height / 2 - 18);
-                    paint.TextCenter(dragOver ? "Lepas untuk menyimpan di shelf" : "Seret file ke sini",
+                    paint.TextCenter(dragOver ? "Suelta para guardarlo" : "Arrastra archivos aquí",
                                      Theme.Semi(13.5f), dragOver ? Theme.Prayer : Theme.Sub, w / 2, zone.Y + zone.Height / 2 + 10);
                     if (!dragOver)
-                        paint.TextCenter("Simpan sementara, lalu seret keluar ke chat, email, atau folder", Theme.Ui(11f), Theme.Faint,
+                        paint.TextCenter("Guardado temporal: arrástralos luego a un chat, correo o carpeta", Theme.Ui(11f), Theme.Faint,
                                          w / 2, zone.Y + zone.Height / 2 + 30);
                 }
                 if (dragOver || shelf.Count == 0) return;

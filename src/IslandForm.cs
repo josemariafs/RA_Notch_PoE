@@ -45,6 +45,7 @@ namespace Gili
     {
         const float FloatGap = 8f, Pad = 30f, BubbleSize = 34f, BubbleGap = 8f;
         const int AgendaPage = 3, SystemPage = 4, NotifPage = 5, ClipboardPage = 6, ShelfPage = 7, SettingsPage = 8;
+        const int WeatherPage = 20, AgentsPage = 21;
         const int AppBarMessage = Native.WM_APP + 0x31;
         static readonly Guid PowerSourceGuid = new Guid("5D3E9A59-E9D5-4B00-A6BD-FF34FF516548");
         static readonly Guid BatteryPercentGuid = new Guid("A7AD8041-B45A-4CAE-87A3-EECBB468A9E1");
@@ -57,6 +58,9 @@ namespace Gili
         readonly PrivacyWatcher privacy = new PrivacyWatcher();
         readonly Pomodoro pomo = new Pomodoro();
         readonly Painter paint = new Painter();
+        readonly HerdrService herdr = new HerdrService();
+        List<HerdrAgent> herdrAgents = new List<HerdrAgent>();
+        bool herdrOnline;
 
         // ---- live state -------------------------------------------------------------------
         MediaInfo mediaInfo = MediaInfo.None;
@@ -80,7 +84,7 @@ namespace Gili
 
         // ---- interaction ------------------------------------------------------------------
         bool expanded, pointerInside;
-        int page, bubblePage = 1, wheelAccumulator;
+        int page, bubblePage = 1;
         PointF mouseDip = new PointF(-100, -100);
         string hoverId, pressedId;
         readonly List<Hit> hits = new List<Hit>();
@@ -91,6 +95,7 @@ namespace Gili
         readonly Spring bubble = new Spring(0, 170, 17, 0.002f), opacity = new Spring(0, 160, 25, 0.002f);
         readonly Spring pageSpring = new Spring(0, 320, 32, 0.002f), volumeBar = new Spring(0.5f, 320, 30, 0.001f);
         readonly Spring topGap = new Spring(FloatGap, 380, 27, 0.02f);
+        readonly Spring agentScroll = new Spring(0, 320, 32, 0.002f);
         Color bgColor;
         View current = View.Idle, previous = View.Idle;
         DateTime switchedUtc = DateTime.UtcNow, lastFrameUtc = DateTime.UtcNow;
@@ -105,13 +110,14 @@ namespace Gili
         Graphics g;
         int canvasW, canvasH;
         bool windowShown = true;
+        string lastRectDebug = "";
         IntPtr winEventHook, powerNotifySource, powerNotifyPercent;
         Native.WinEventProc winEventProc;
         readonly WinTimer frameTimer = new WinTimer(), clockTimer = new WinTimer(), toastTimer = new WinTimer();
         readonly WinTimer hoverTimer = new WinTimer(), leaveTimer = new WinTimer(), fullscreenTimer = new WinTimer();
         NotifyIcon tray;
         ContextMenuStrip menu;
-        ToolStripMenuItem autoStartItem, adzanItem, visualizerItem, locationItem;
+        ToolStripMenuItem autoStartItem, visualizerItem, locationItem;
         Icon trayIcon;
 
         public IslandForm()
@@ -120,7 +126,7 @@ namespace Gili
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;
-            Text = "Gili";
+            Text = "RA_MeSiAs's Notch";
             Bounds = new Rectangle(-32000, -32000, 1, 1);
 
             Theme.Init();
@@ -147,7 +153,7 @@ namespace Gili
             leaveTimer.Tick += delegate
             {
                 leaveTimer.Stop();
-                if (!pointerInside && expanded) { expanded = false; MarkLively(); Kick(); }
+                if (!pointerInside && expanded && Environment.GetEnvironmentVariable("NOTCH_KEEP_OPEN") != "1") { expanded = false; MarkLively(); Kick(); }
             };
             fullscreenTimer.Interval = 350;
             fullscreenTimer.Tick += delegate { fullscreenTimer.Stop(); CheckFullscreen(); };
@@ -206,15 +212,14 @@ namespace Gili
             CheckFullscreen();
 
             int hour = DateTime.Now.Hour;
-            string greeting = hour < 11 ? "Selamat pagi" : hour < 15 ? "Selamat siang" : hour < 18 ? "Selamat sore" : "Selamat malam";
+            string greeting = hour < 12 ? "Buenos días" : hour < 20 ? "Buenas tardes" : "Buenas noches";
             UpdateEdgeWatch();
             StartClipboard();
             StartNotifications();
+            StartHerdr();
             StartMascot();
             StartBrightness();
             StartStats();
-            RefreshAgenda();
-            MaybeRefreshIcal();
             UpdateGlass();
             MaybeRefreshWeather();
             var t = ShowToast(View.Info, 2.6, 1, false, true);
@@ -226,6 +231,17 @@ namespace Gili
             opacity.Target = 1;
             clockTimer.Start();
             Kick();
+
+            if (Environment.GetEnvironmentVariable("NOTCH_TEST_TOAST") == "1")
+            {
+                var soon = new WinTimer { Interval = 1500 };
+                soon.Tick += delegate
+                {
+                    soon.Stop(); soon.Dispose();
+                    ShowAgentToast(RobotIcon, Theme.Done, "Agente terminado", "pinturillo · OpenCode");
+                };
+                soon.Start();
+            }
 
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "--video") > 0)
             {
@@ -245,6 +261,22 @@ namespace Gili
                 start.Tick += delegate { start.Stop(); start.Dispose(); StartDemo(); };
                 start.Start();
             }
+            else if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOTCH_PAGE")))
+            {
+                var start = new WinTimer { Interval = 900 };
+                start.Tick += delegate
+                {
+                    start.Stop(); start.Dispose();
+                    string p = (Environment.GetEnvironmentVariable("NOTCH_PAGE") ?? "").ToLowerInvariant();
+                    int id = p == "agents" || p == "agentes" ? AgentsPage
+                           : p == "weather" || p == "clima" ? WeatherPage
+                           : p == "settings" || p == "ajustes" ? SettingsPage
+                           : p == "notif" ? NotifPage : 0;
+                    revealed = true;
+                    Expand(id);
+                };
+                start.Start();
+            }
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -261,6 +293,7 @@ namespace Gili
             SavePomo();
             StopClipboard();
             StopNotifications();
+            herdr.Stop();
             StopFeeds();
             StopBrightness();
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
@@ -397,19 +430,12 @@ namespace Gili
             if (demoEyes) return View.Eyes;
             if (AutoHide && !revealed) return View.Hint;
             if (MediaVisible()) return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
-            if (pomo.Active) return View.Timer;
-            if (SoonMeeting() != null) return View.MeetingSoon;
-            if (PrayerSoon()) return View.PrayerSoon;
             return EyesWanted() ? View.Eyes : View.Idle;
         }
 
         bool BubbleWanted()
         {
-            if (expanded || toast != null || (current != View.Media && current != View.Lyric)) return false;
-            if (pomo.Active) { bubblePage = 1; return true; }
-            if (SoonMeeting() != null) { bubblePage = AgendaPage; return true; }
-            if (PrayerSoon()) { bubblePage = 2; return true; }
-            return false;
+            return false; // the split bubble belonged to the focus timer and prayer countdown
         }
 
         float PrivacyExtra() { return micApps.Length + camApps.Length > 0 ? 16 : 0; }
@@ -501,7 +527,7 @@ namespace Gili
         bool SpringsMoving(DateTime now)
         {
             return !sw.Settled || !sh.Settled || !sr.Settled || !bubble.Settled || !opacity.Settled ||
-                   !pageSpring.Settled || !volumeBar.Settled || !topGap.Settled || !lyricScroll.Settled || !clipScroll.Settled || !notifScroll.Settled || !agendaScroll.Settled || !brightnessBar.Settled || EyeSpringsMoving() || bgColor != TargetBg() ||
+                   !pageSpring.Settled || !volumeBar.Settled || !topGap.Settled || !lyricScroll.Settled || !clipScroll.Settled || !notifScroll.Settled || !agendaScroll.Settled || !brightnessBar.Settled || !agentScroll.Settled || EyeSpringsMoving() || bgColor != TargetBg() ||
                    (now - switchedUtc).TotalSeconds < 0.45 ||
                    (toast != null && (now - toast.Shown).TotalSeconds < 1.0);
         }
@@ -511,7 +537,7 @@ namespace Gili
             var now = DateTime.UtcNow;
             float dt = (float)Math.Min(0.05, Math.Max(0.001, (now - lastFrameUtc).TotalSeconds));
             lastFrameUtc = now;
-            sw.Step(dt); sh.Step(dt); sr.Step(dt); bubble.Step(dt); opacity.Step(dt); pageSpring.Step(dt); volumeBar.Step(dt); topGap.Step(dt); lyricScroll.Step(dt); clipScroll.Step(dt); notifScroll.Step(dt); agendaScroll.Step(dt); brightnessBar.Step(dt); StepEyes(dt);
+            sw.Step(dt); sh.Step(dt); sr.Step(dt); bubble.Step(dt); opacity.Step(dt); pageSpring.Step(dt); volumeBar.Step(dt); topGap.Step(dt); lyricScroll.Step(dt); clipScroll.Step(dt); notifScroll.Step(dt); agendaScroll.Step(dt); brightnessBar.Step(dt); agentScroll.Step(dt); StepEyes(dt);
             bgColor = StepColor(bgColor, TargetBg(), dt);
             UpdateBands(dt, now);
             UpdateLyrics(now);
@@ -534,6 +560,7 @@ namespace Gili
 
             bool moving = SpringsMoving(now);
             bool live = VisualizerVisible() || now < glowUntil || (expanded && page == 0 && mediaInfo.Playing) ||
+                        (expanded && page == AgentsPage) ||
                         (LyricsReady && mediaInfo.Playing && (current == View.Media || current == View.Lyric)) ||
                         (toast != null && IsAnimatedToast(current) && (now - toast.Shown).TotalSeconds < 3.5) ||
                         (current == View.Eyes && CurrentMood() == Mood.Asleep);
@@ -573,6 +600,11 @@ namespace Gili
             int pxH = Math.Min(canvasH, (int)Math.Ceiling((gap + Math.Max(H, BubbleSize) + Pad) * scale));
             float cx = pxW / scale / 2f;
             windowLeftPx = monitorPx.Left + monitorPx.Width / 2 - pxW / 2; // needed while drawing (glass backdrop mapping)
+            if (Environment.GetEnvironmentVariable("NOTCH_DEBUG_RECT") == "1" && lastRectDebug != windowLeftPx + "/" + pxW + "/" + scale + "/" + monitorPx)
+            {
+                lastRectDebug = windowLeftPx + "/" + pxW + "/" + scale + "/" + monitorPx;
+                Log.Write("rect: leftPx=" + windowLeftPx + " pxW=" + pxW + " scale=" + scale + " monitor=" + monitorPx + " size=" + W + "x" + H);
+            }
 
             g.ResetTransform();
             g.ResetClip();
@@ -755,12 +787,9 @@ namespace Gili
 
         int DefaultPage()
         {
-            if (mediaInfo.Present && MediaVisible()) return 0;
+            if (HasBlockedAgent()) return AgentsPage;
             if (unreadNotifs > 0 && NotifEnabled) return NotifPage;
-            if (SoonMeeting() != null) return AgendaPage;
-            if (pomo.Active) return 1;
-            if (prayers != null) return 2;
-            return mediaInfo.Present ? 0 : 1;
+            return 0;
         }
 
         void Expand(int pg)
@@ -770,21 +799,22 @@ namespace Gili
             toastTimer.Stop();
             expanded = true;
             if (AutoHide && !revealed) Reveal();
-            page = pg;
-            if (pg == SettingsPage) RefreshAutoStart();
-            if (pg == SystemPage) ResumeStats();
-            if (pg == NotifPage) MarkNotifsRead();
-            pageSpring.Snap(pg);
+            int idx = Math.Max(0, Array.IndexOf(IslandTabs, pg));
+            page = IslandTabs[idx];
+            if (page == SettingsPage) RefreshAutoStart();
+            if (page == NotifPage) MarkNotifsRead();
+            pageSpring.Snap(idx);
             Kick();
         }
 
         void SetPage(int pg)
         {
-            if (pg == SettingsPage) RefreshAutoStart();
-            page = pg;
-            if (pg == SystemPage) ResumeStats();
-            if (pg == NotifPage) MarkNotifsRead();
-            pageSpring.Target = pg;
+            int idx = Array.IndexOf(IslandTabs, pg);
+            if (idx < 0) idx = 0;
+            page = IslandTabs[idx];
+            if (page == SettingsPage) RefreshAutoStart();
+            if (page == NotifPage) MarkNotifsRead();
+            pageSpring.Target = idx;
             Kick();
         }
 
@@ -880,26 +910,14 @@ namespace Gili
                 ScrollClipboard(e.Delta);
                 return;
             }
-            if (expanded && page == AgendaPage)
-            {
-                ScrollAgenda(e.Delta);
-                return;
-            }
             if (expanded && page == NotifPage)
             {
                 ScrollNotifs(e.Delta);
                 return;
             }
-            if (expanded && page == 1 && hoverId == "ring" && !pomo.Running)
+            if (expanded && page == AgentsPage)
             {
-                wheelAccumulator += e.Delta;
-                while (Math.Abs(wheelAccumulator) >= 120)
-                {
-                    pomo.AdjustMinutes(wheelAccumulator > 0 ? 1 : -1);
-                    wheelAccumulator -= Math.Sign(wheelAccumulator) * 120;
-                }
-                SavePomo();
-                Kick();
+                ScrollAgents(e.Delta);
                 return;
             }
             volume = Ease.Clamp01(volume + e.Delta / 120f * 0.04f);
@@ -1006,6 +1024,7 @@ namespace Gili
         void CheckFullscreen()
         {
             bool fs = Native.IsFullscreenOnPrimary();
+            if (Environment.GetEnvironmentVariable("NOTCH_IGNORE_FULLSCREEN") == "1") fs = false; // development aid
             if (!fs && windowShown)
                 Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
             if (fs == fullscreen) return;
@@ -1016,33 +1035,18 @@ namespace Gili
 
         void ClockTick()
         {
-            var nowUtc = DateTime.UtcNow;
             var local = DateTime.Now;
-            if (pomo.Tick(nowUtc))
-            {
-                SavePomo();
-                var t = ShowToast(View.TimerDone, 25, 3, true);
-                if (t != null) Chime.FocusDone();
-                SetMood(Mood.Happy, 30);
-                Pulse(PomoColor(pomo.Mode), 3);
-            }
-            if (prayers == null || prayers.Day != local.Date) SetupPrayers();
-            CheckAdzan(local);
+            if (prayers == null || prayers.Day != local.Date) SetupPrayers(); // coordinates for the weather
             if (mediaInfo.Present) SyncLyricsTrack(); // late durations and retries after a busy server
-            CheckImsak(local);
             MaybeRefreshWeather();
             CheckRain();
-            if (local.Second == 0 || agenda.Count == 0 && meetings.Count > 0) RefreshAgenda(); // drop finished meetings, roll over at midnight
-            CheckMeetings();
-            MaybeRefreshIcal();
             CheckNotifPoll();
             userIdleSeconds = Native.IdleSeconds();
 
             string minute = local.ToString("HHmm", Inv);
             bool redraw = minute != lastMinute;
             lastMinute = minute;
-            if (pomo.Running || PrayerSoon() || SoonMeeting() != null || expanded || DesiredView() != current || BubbleWanted() != (bubble.Target > 0.5f))
-                redraw = true;
+            if (expanded || DesiredView() != current) redraw = true;
             if (redraw) Kick();
         }
 
@@ -1093,7 +1097,7 @@ namespace Gili
                     locating = false;
                     if (r == null)
                     {
-                        if (announce) ShowInfo(Theme.IconPin, Theme.Red, "Lokasi gagal dideteksi", "cek internet");
+                        if (announce) ShowInfo(Theme.IconPin, Theme.Red, "No se pudo detectar la ubicación", "revisa la conexión");
                         Kick();
                         return;
                     }
@@ -1104,7 +1108,7 @@ namespace Gili
                     nextWeatherUtc = DateTime.MinValue;
                     settings.Save();
                     SetupPrayers();
-                    if (announce) ShowInfo(Theme.IconPin, Theme.Prayer, "Lokasi sholat", r.City);
+                    if (announce) ShowInfo(Theme.IconPin, Theme.Prayer, "Ubicación", r.City);
                     Kick();
                 });
             });
@@ -1176,57 +1180,48 @@ namespace Gili
         void BuildTray()
         {
             menu = new ContextMenuStrip();
-            var title = new ToolStripMenuItem("Gili · Terinspirasi Dynamic Island") { Enabled = false };
-            autoStartItem = new ToolStripMenuItem("Mulai bersama Windows", null, delegate
+            var title = new ToolStripMenuItem("RA_MeSiAs's Notch") { Enabled = false };
+            autoStartItem = new ToolStripMenuItem("Iniciar con Windows", null, delegate
             {
                 try { AutoStart.Enabled = !AutoStart.Enabled; }
                 catch (Exception ex) { Log.Write("autostart: " + ex.Message); }
             });
-            adzanItem = new ToolStripMenuItem("Pengingat adzan", null, delegate
-            {
-                settings.Set("prayer.notify", !settings.GetBool("prayer.notify", true));
-                settings.Save();
-                Kick();
-            });
-            visualizerItem = new ToolStripMenuItem("Visualizer musik", null, delegate
+            visualizerItem = new ToolStripMenuItem("Visualizador", null, delegate
             {
                 settings.Set("visualizer", !settings.GetBool("visualizer", true));
                 settings.Save();
                 Kick();
             });
-            locationItem = new ToolStripMenuItem("Lokasi sholat");
-            locationItem.DropDownItems.Add("Deteksi ulang otomatis", null, delegate { DetectLocation(true); });
-            locationItem.DropDownItems.Add("Ubah manual (buka settings.ini)", null, delegate
+            locationItem = new ToolStripMenuItem("Ubicación del tiempo");
+            locationItem.DropDownItems.Add("Detectar de nuevo", null, delegate { DetectLocation(true); });
+            locationItem.DropDownItems.Add("Editar settings.ini", null, delegate
             {
                 settings.Save();
                 try { Process.Start("notepad.exe", "\"" + settings.FilePath + "\""); }
                 catch (Exception ex) { Log.Write("notepad: " + ex.Message); }
             });
-            locationItem.DropDownItems.Add("Muat ulang pengaturan", null, delegate
+            locationItem.DropDownItems.Add("Recargar ajustes", null, delegate
             {
                 settings.Load();
                 SetupPrayers();
                 Kick();
             });
-            var openSettings = new ToolStripMenuItem("Pengaturan", null, delegate { revealed = AutoHide; Expand(SettingsPage); });
-            var addMeeting = new ToolStripMenuItem("Tambah rapat…", null, delegate { OpenMeetingDialog(null); });
-            var demo = new ToolStripMenuItem("Lihat demo animasi", null, delegate { StartDemo(); });
-            var exit = new ToolStripMenuItem("Keluar", null, delegate { Close(); });
+            var openSettings = new ToolStripMenuItem("Ajustes", null, delegate { revealed = AutoHide; Expand(SettingsPage); });
+            var exit = new ToolStripMenuItem("Salir", null, delegate { Close(); });
 
             menu.Items.AddRange(new ToolStripItem[] {
-                title, new ToolStripSeparator(), addMeeting, openSettings, autoStartItem, adzanItem, visualizerItem, locationItem,
-                new ToolStripSeparator(), demo, exit });
+                title, new ToolStripSeparator(), openSettings, autoStartItem, visualizerItem, locationItem,
+                new ToolStripSeparator(), exit });
             menu.Opening += delegate
             {
                 try { autoStartItem.Checked = AutoStart.Enabled; } catch { }
-                adzanItem.Checked = settings.GetBool("prayer.notify", true);
                 visualizerItem.Checked = settings.GetBool("visualizer", true);
                 string city = settings.Get("city", "");
-                locationItem.Text = "Lokasi sholat: " + (city.Length > 0 ? city : prayers != null ? "manual" : "belum ada");
+                locationItem.Text = "Ubicación: " + (city.Length > 0 ? city : "sin detectar");
             };
 
             trayIcon = MakeTrayIcon();
-            tray = new NotifyIcon { Icon = trayIcon, Text = "Gili · Terinspirasi Dynamic Island", ContextMenuStrip = menu, Visible = true };
+            tray = new NotifyIcon { Icon = trayIcon, Text = "RA_MeSiAs's Notch", ContextMenuStrip = menu, Visible = true };
         }
 
         static Icon MakeTrayIcon()

@@ -10,7 +10,7 @@ namespace Gili
         static void Main()
         {
             bool created;
-            using (var mutex = new Mutex(true, @"Local\GiliDynamicIsland", out created))
+            using (var mutex = new Mutex(true, @"Local\RAMeSiAsNotch", out created))
             {
                 if (!created) return; // already running
 

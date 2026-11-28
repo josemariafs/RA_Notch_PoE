@@ -1,4 +1,5 @@
 # Build output and media are published as GitHub Release assets, not committed.
+RAMeSiAsNotch.exe
 Gili.exe
 *.pdb
 video/

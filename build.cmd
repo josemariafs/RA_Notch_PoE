@@ -1,12 +1,12 @@
 @echo off
-rem Builds Gili.exe with the C# compiler that ships with Windows (.NET Framework 4.8). No SDK needed.
+rem Builds RAMeSiAsNotch.exe with the C# compiler that ships with Windows (.NET Framework 4.8). No SDK needed.
 setlocal
 set FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
 set WMD=%WINDIR%\System32\WinMetadata
 set ROOT=%~dp0
 
 "%FW%\csc.exe" /nologo /target:winexe /optimize+ /platform:x64 /warn:4 ^
-  /out:"%ROOT%Gili.exe" ^
+  /out:"%ROOT%RAMeSiAsNotch.exe" ^
   /win32icon:"%ROOT%assets\gili.ico" ^
   /win32manifest:"%ROOT%src\app.manifest" ^
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Management.dll ^
@@ -18,4 +18,4 @@ if errorlevel 1 (
   echo Build GAGAL.
   exit /b 1
 )
-echo Build OK: %ROOT%Gili.exe
+echo Build OK: %ROOT%RAMeSiAsNotch.exe

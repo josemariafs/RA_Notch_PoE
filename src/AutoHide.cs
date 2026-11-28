@@ -22,7 +22,7 @@ namespace Gili
 
         void UpdateEdgeWatch()
         {
-            if (AutoHide || SmartHideEnabled) { if (!edgeTimer.Enabled) edgeTimer.Start(); }
+            if (AutoHide || NotchProfile != "always") { if (!edgeTimer.Enabled) edgeTimer.Start(); }
             else
             {
                 edgeTimer.Stop();
@@ -35,7 +35,7 @@ namespace Gili
         void EdgeTick()
         {
             SmartQuiet();
-            if ((!AutoHide && !smartQuiet) || fullscreen || !windowShown && opacity.Target == 0) return;
+            if ((!AutoHide && !smartQuiet) || !windowShown && opacity.Target == 0) return;
             Native.POINT pt;
             if (!Native.GetCursorPos(out pt)) return;
             var now = DateTime.UtcNow;

@@ -507,7 +507,7 @@ namespace Gili
             sh.Target = size.Height;
             sr.Target = ViewRadius(current, size);
             bubble.Target = BubbleWanted() ? 1 : 0;
-            opacity.Target = fullscreen ? 0 : 1;
+            opacity.Target = 1;
             topGap.Target = current == View.Hint || Notch ? 0 : FloatGap;
             UpdateClickThrough();
             spectrum.SetActive(VisualizerVisible() && !spectrum.Failed && !mediaInfo.TrackKey.StartsWith("demo"));

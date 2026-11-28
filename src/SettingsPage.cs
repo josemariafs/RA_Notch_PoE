@@ -60,6 +60,7 @@ namespace Gili
                     break;
                 case "smart":
                 case "smart.scope":
+                case "smart.profile":
                     smartChecked = false;
                     UpdateEdgeWatch();
                     break;
@@ -123,13 +124,11 @@ namespace Gili
                       i => SetSetting("font", Theme.FontNames[i]));
 
             y += 38;
-            float smartX = Toggle("tgSmart", labelX, y, "Discreto", SmartHideEnabled,
-                                  delegate { SetSetting("smart", !SmartHideEnabled); });
-            string[] scopes = { "Navegador", "Maximizada", "Solape" };
-            string[] scopeKeys = { "browser", "max", "overlap" };
-            int scopeIndex = Math.Max(0, Array.IndexOf(scopeKeys, SmartScope));
-            Segmented("smartScope", smartX + 10, y, scopes, scopeIndex, SmartHideEnabled,
-                      i => SetSetting("smart.scope", scopeKeys[i]));
+            SettingLabel("Modo del notch", labelX, y, true);
+            y += 24;
+            int profileIndex = Math.Max(0, Array.IndexOf(ProfileKeys, NotchProfile));
+            Segmented("profile", labelX, y, ProfileLabels, profileIndex, true,
+                      i => SetSetting("smart.profile", ProfileKeys[i]));
 
             y += 42;
             float x = labelX;

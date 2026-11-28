@@ -6,19 +6,36 @@ using System.Text;
 namespace Gili
 {
     /// <summary>
-    /// "Discreto": while a window that covers the notch area holds the foreground
-    /// (a maximized browser, normally), the island becomes the thin click-through
-    /// line and only comes back when the pointer rests on the top edge.
+    /// Notch profiles:
+    ///   browser  - full notch everywhere, thin line over browsers
+    ///   game     - full notch elsewhere, thin line over browsers and fullscreen games
+    ///   always   - full notch everywhere, never reduced
+    ///   reduced  - thin line everywhere until the pointer rests on the top edge
     /// </summary>
     partial class IslandForm
     {
+        public static readonly string[] ProfileKeys = { "browser", "game", "always", "reduced" };
+        public static readonly string[] ProfileLabels = { "Navegador", "Naveg. + juego", "Siempre", "Reducido" };
+
         bool smartQuiet, smartChecked, smartWasQuiet;
         DateTime smartCheckedAt = DateTime.MinValue;
 
-        bool SmartHideEnabled { get { return settings.GetBool("smart", true); } }
-        string SmartScope { get { return settings.Get("smart.scope", "max"); } }
-
         static readonly string[] Browsers = { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "zen" };
+
+        string NotchProfile
+        {
+            get
+            {
+                string p = settings.Get("smart.profile", "");
+                if (p.Length > 0) return p;
+                // migrate the first version: smart on/off + scope
+                if (!settings.GetBool("smart", true)) return "always";
+                string scope = settings.Get("smart.scope", "");
+                if (scope == "browser") return "browser";
+                if (scope == "overlap") return "browser";
+                return "game";
+            }
+        }
 
         bool SmartQuiet()
         {
@@ -41,40 +58,37 @@ namespace Gili
 
         bool ComputeSmartQuiet()
         {
-            if (!SmartHideEnabled || fullscreen) return false;
+            string profile = NotchProfile;
+            if (profile == "always") return false;
+            if (profile == "reduced") return true;
+
             IntPtr h = Native.GetForegroundWindow();
-            if (h == IntPtr.Zero || h == Handle) return false;
+            if (h == IntPtr.Zero || h == Handle) return fullscreen;
 
             var cls = new StringBuilder(256);
             Native.GetClassName(h, cls, 256);
             string c = cls.ToString();
             if (c.StartsWith("WindowsForms10") || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd" ||
-                c == "Progman" || c == "WorkerW") return false;
+                c == "Progman" || c == "WorkerW") return fullscreen;
 
+            bool browser = false;
             Native.RECT r;
-            if (!Native.GetWindowRect(h, out r)) return false;
-            if (r.Right <= r.Left || r.Bottom <= r.Top) return false;
-
-            // Does it actually sit over the top-centre strip the island occupies?
-            float half = 240 * scale;
-            int left = (int)(monitorPx.Left + monitorPx.Width / 2 - half);
-            int right = (int)(monitorPx.Left + monitorPx.Width / 2 + half);
-            bool covers = r.Left <= left && r.Right >= right && r.Top <= monitorPx.Top + 1;
-            if (!covers) return false;
-
-            string scope = SmartScope;
-            if (scope == "overlap") return true; // any window covering the notch area
-
-            bool zoomed = Native.IsZoomed(h);
-            bool wide = r.Right - r.Left >= monitorPx.Width * 0.9f;
-
-            if (scope == "browser")
+            if (Native.GetWindowRect(h, out r) && r.Right > r.Left && r.Bottom > r.Top)
             {
-                uint pid;
-                Native.GetWindowThreadProcessId(h, out pid);
-                return zoomed && IsBrowser(pid);
+                float half = 240 * scale;
+                int left = (int)(monitorPx.Left + monitorPx.Width / 2 - half);
+                int right = (int)(monitorPx.Left + monitorPx.Width / 2 + half);
+                bool covers = r.Left <= left && r.Right >= right && r.Top <= monitorPx.Top + 1;
+                if (covers)
+                {
+                    uint pid;
+                    Native.GetWindowThreadProcessId(h, out pid);
+                    browser = IsBrowser(pid);
+                }
             }
-            return zoomed || wide;
+
+            if (profile == "browser") return browser;
+            return browser || fullscreen; // "game"
         }
 
         static bool IsBrowser(uint pid)

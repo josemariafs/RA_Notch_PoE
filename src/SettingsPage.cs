@@ -58,6 +58,11 @@ namespace Gili
                     if (HerdrEnabled) StartHerdr();
                     else { herdrAgents = new List<HerdrAgent>(); herdrOnline = false; }
                     break;
+                case "smart":
+                case "smart.scope":
+                    smartChecked = false;
+                    UpdateEdgeWatch();
+                    break;
             }
             Kick();
         }
@@ -116,6 +121,15 @@ namespace Gili
             int fontIndex = Math.Max(0, Array.IndexOf(Theme.FontNames, fontName));
             Segmented("font", controlX, y, Theme.FontLabels, fontIndex, true,
                       i => SetSetting("font", Theme.FontNames[i]));
+
+            y += 38;
+            float smartX = Toggle("tgSmart", labelX, y, "Discreto", SmartHideEnabled,
+                                  delegate { SetSetting("smart", !SmartHideEnabled); });
+            string[] scopes = { "Navegador", "Maximizada", "Solape" };
+            string[] scopeKeys = { "browser", "max", "overlap" };
+            int scopeIndex = Math.Max(0, Array.IndexOf(scopeKeys, SmartScope));
+            Segmented("smartScope", smartX + 10, y, scopes, scopeIndex, SmartHideEnabled,
+                      i => SetSetting("smart.scope", scopeKeys[i]));
 
             y += 42;
             float x = labelX;

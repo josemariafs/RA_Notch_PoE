@@ -19,6 +19,11 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 - **Ajustes** en español: tema, forma, tamaño, **tipografía (Segoe UI Variable,
   Inter o Titillium Web)**, visualizador, letra, autoinicio, agentes,
   notificaciones y más.
+- **Discreto automático**: sobre un navegador o una ventana maximizada que tape
+  el notch, la isla se reduce a una línea fina *click-through* con un punto de
+  estado de los agentes. Se despliega al apoyar el ratón en el borde superior y
+  vuelve a esconderse al alejarlo. El ámbito (solo navegadores, maximizadas o
+  cualquier ventana que solape) se elige en Ajustes.
 
 Lo específico de la versión original (horarios de rezo, Ramadán, agenda de
 reuniones, pomodoro y monitor del sistema) queda fuera de la interfaz.

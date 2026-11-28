@@ -429,7 +429,7 @@ namespace Gili
             if (expanded) return View.Expanded;
             if (toast != null) return toast.View;
             if (demoEyes) return View.Eyes;
-            if (AutoHide && !revealed) return View.Hint;
+            if ((AutoHide || SmartQuiet()) && !revealed) return View.Hint;
             if (MediaVisible()) return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
             return EyesWanted() ? View.Eyes : View.Idle;
         }
@@ -465,7 +465,7 @@ namespace Gili
                 case View.TimerDone: return new SizeF(372, 118);
                 case View.Adzan: return new SizeF(372, 112);
                 case View.Info: return new SizeF(InfoWidth(), 40);
-                case View.Hint: return new SizeF(56 + 90 * Ease.OutCubic(dwellProgress), 4 + 2 * dwellProgress);
+                case View.Hint: return new SizeF(56 + 90 * Ease.OutCubic(dwellProgress), (AgentDot().HasValue ? 8f : 4f) + 2 * dwellProgress);
                 case View.Clip: return new SizeF(ClipToastWidth(toast != null ? toast.Data as ClipItem : null), toast != null && toast.Data is ClipItem && ((ClipItem)toast.Data).Kind == ClipKind.Image ? 70 : 44);
                 case View.Rain: return new SizeF(340, 44);
                 case View.Notif: return new SizeF(380, 62);
@@ -650,6 +650,19 @@ namespace Gili
             {
                 if (glass) DrawGlass(shape, shellRect, R);
                 else g.FillPath(paint.B(shellColor), shape);
+            }
+
+            // While only the line shows, a small dot keeps the agents' state visible.
+            if (current == View.Hint && H < 14)
+            {
+                Color? dot = AgentDot();
+                if (dot.HasValue)
+                {
+                    float dr = Math.Max(2.2f, Math.Min(3.4f, H / 2f - 0.8f));
+                    float dy = gap + H / 2f;
+                    paint.FillCircle(cx, dy, dr + 1.1f, Color.FromArgb(150, 0, 0, 0));
+                    paint.FillCircle(cx, dy, dr, dot.Value);
+                }
             }
 
             hits.Clear();

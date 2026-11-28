@@ -22,7 +22,7 @@ namespace Gili
 
         void UpdateEdgeWatch()
         {
-            if (AutoHide) { if (!edgeTimer.Enabled) edgeTimer.Start(); }
+            if (AutoHide || SmartHideEnabled) { if (!edgeTimer.Enabled) edgeTimer.Start(); }
             else
             {
                 edgeTimer.Stop();
@@ -34,7 +34,8 @@ namespace Gili
 
         void EdgeTick()
         {
-            if (!AutoHide || fullscreen || !windowShown && opacity.Target == 0) return;
+            SmartQuiet();
+            if ((!AutoHide && !smartQuiet) || fullscreen || !windowShown && opacity.Target == 0) return;
             Native.POINT pt;
             if (!Native.GetCursorPos(out pt)) return;
             var now = DateTime.UtcNow;
@@ -106,6 +107,7 @@ namespace Gili
         /// <summary>The hint line quietly shows what is going on: timer, music or an upcoming prayer.</summary>
         Color HintColor()
         {
+            if (AgentDot().HasValue) return Theme.Hint; // the dot carries the agents' colour
             if (pomo.Running) return PomoColor(pomo.Mode);
             if (mediaInfo.Playing) return mediaInfo.Accent;
             if (PrayerSoon()) return Theme.Prayer;

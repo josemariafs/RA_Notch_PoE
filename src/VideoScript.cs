@@ -133,7 +133,7 @@ namespace Gili
                     var e = agenda.Find(x => x.Uid == "video1");
                     if (e != null) ShowMeetingAlert(e, false);
                 }),
-                Step(2300, Cue("Monitor sistem", "CPU · RAM · disk · kecepatan internet", delegate { DismissToast(); Expand(SystemPage); })),
+                Step(2300, Cue("Monitoring", "FPS del juego · CPU · RAM · red", delegate { DismissToast(); Expand(SystemPage); })),
                 Step(2100, Cue("Riwayat clipboard", "teks, gambar, screenshot", delegate
                 {
                     expanded = false;

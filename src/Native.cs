@@ -9,7 +9,7 @@ namespace Gili
     {
         public const int WS_POPUP = unchecked((int)0x80000000);
         public const int WS_EX_LAYERED = 0x80000, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x8000000, WS_EX_TOPMOST = 0x8;
-        public const int WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
+        public const int WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3, MA_ACTIVATE = 1;
         public const int WM_POWERBROADCAST = 0x218, WM_DISPLAYCHANGE = 0x7E, WM_DPICHANGED = 0x2E0;
         public const int WM_APP = 0x8000;
         public const int ULW_ALPHA = 2;
@@ -70,10 +70,13 @@ namespace Gili
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
         [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr hwnd);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hwnd);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
         [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hwnd, int index);
         [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr hwnd, int index, int value);
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);

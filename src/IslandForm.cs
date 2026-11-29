@@ -45,7 +45,7 @@ namespace Gili
     {
         const float FloatGap = 8f, Pad = 30f, BubbleSize = 34f, BubbleGap = 8f;
         const int AgendaPage = 3, SystemPage = 4, NotifPage = 5, ClipboardPage = 6, ShelfPage = 7, SettingsPage = 8;
-        const int WeatherPage = 20, AgentsPage = 21;
+        const int WeatherPage = 20, AgentsPage = 21, AssistantPage = 22;
         const int AppBarMessage = Native.WM_APP + 0x31;
         static readonly Guid PowerSourceGuid = new Guid("5D3E9A59-E9D5-4B00-A6BD-FF34FF516548");
         static readonly Guid BatteryPercentGuid = new Guid("A7AD8041-B45A-4CAE-87A3-EECBB468A9E1");
@@ -158,7 +158,19 @@ namespace Gili
                 leaveTimer.Stop();
                 // FullScreen is sticky: leaving the monitor or focusing another app must not close it.
                 if (FullScreenSize && expanded) return;
-                if (!pointerInside && expanded && Environment.GetEnvironmentVariable("NOTCH_KEEP_OPEN") != "1") { expanded = false; Kick(); }
+                // Double pin: the panel was explicitly asked to stay open.
+                if (PinOpen) return;
+                // Voice mode is hands-free: the panel must stay open while it listens.
+                if (AiVoice && AiPageVisible) { leaveTimer.Start(); return; }
+                // Keep the AI page open while its prompt or request is active.
+                if (aiInputActive) { leaveTimer.Start(); return; }
+                if (aiBusy) { leaveTimer.Start(); return; }
+                // A fresh answer should stay readable even though the pointer is in another app.
+                if (DateTime.UtcNow < aiHoldUntil) { leaveTimer.Start(); return; }
+                // Moving the island (e.g. changing its anchor in Settings) leaves the pointer behind;
+                // give it a moment to reach the new position before auto-closing the panel.
+                if (DateTime.UtcNow < repositionUntil) { leaveTimer.Start(); return; }
+                if (!pointerInside && expanded && Environment.GetEnvironmentVariable("NOTCH_KEEP_OPEN") != "1") { expanded = false; StopVoiceSession(); Kick(); }
             };
             fullscreenTimer.Interval = 350;
             fullscreenTimer.Tick += delegate { fullscreenTimer.Stop(); CheckFullscreen(); };
@@ -170,7 +182,9 @@ namespace Gili
             {
                 var cp = base.CreateParams;
                 cp.Style = Native.WS_POPUP;
-                cp.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST;
+                cp.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_TOPMOST;
+                // The inline AI prompt needs real keyboard focus; everything else stays non-activating.
+                if (!aiInputActive) cp.ExStyle |= Native.WS_EX_NOACTIVATE;
                 return cp;
             }
         }
@@ -190,7 +204,14 @@ namespace Gili
             abd.uCallbackMessage = AppBarMessage;
             Native.SHAppBarMessage(0, ref abd); // ABM_NEW: lets the shell tell us about fullscreen apps
 
-            winEventProc = delegate { fullscreenTimer.Stop(); fullscreenTimer.Start(); };
+            winEventProc = delegate
+            {
+                // Remember the app the user is working in; the AI screen questions use it later.
+                IntPtr foreground = Native.GetForegroundWindow();
+                if (foreground != IntPtr.Zero && foreground != Handle) aiContextWindow = foreground;
+                fullscreenTimer.Stop();
+                fullscreenTimer.Start();
+            };
             winEventHook = Native.SetWinEventHook(3, 3, IntPtr.Zero, winEventProc, 0, 0, 0); // EVENT_SYSTEM_FOREGROUND
 
             Guid source = PowerSourceGuid, percent = BatteryPercentGuid;
@@ -224,6 +245,7 @@ namespace Gili
             StartHerdr();
             StartBrightness();
             StartStats();
+            if (PinnedPage == SystemPage) ResumeStats();
             UpdateGlass();
             MaybeRefreshWeather();
             var t = ShowToast(View.Info, 2.6, 1, false, true);
@@ -275,12 +297,15 @@ namespace Gili
                     int id = p == "agents" || p == "agentes" ? AgentsPage
                            : p == "weather" || p == "clima" ? WeatherPage
                            : p == "settings" || p == "ajustes" ? SettingsPage
+                           : p == "monitoring" || p == "monitor" ? SystemPage
+                           : p == "assistant" || p == "asistente" || p == "ia" ? AssistantPage
                            : p == "notif" ? NotifPage : 0;
                     revealed = true;
                     Expand(id);
                 };
                 start.Start();
             }
+            if (PinOpen) ApplyOpenPin();
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -300,6 +325,10 @@ namespace Gili
             herdr.Stop();
             StopFeeds();
             StopBrightness();
+            aiCaretTimer.Stop();
+            DisposeVoice();
+            fps.Stop();
+            gpu.Dispose();
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
             base.OnFormClosed(e);
         }
@@ -312,7 +341,7 @@ namespace Gili
                     OnClipboardUpdate();
                     return;
                 case Native.WM_MOUSEACTIVATE:
-                    m.Result = (IntPtr)Native.MA_NOACTIVATE;
+                    m.Result = (IntPtr)(aiInputActive ? Native.MA_ACTIVATE : Native.MA_NOACTIVATE);
                     return;
                 case Native.WM_POWERBROADCAST:
                     ReadPower();
@@ -438,7 +467,7 @@ namespace Gili
             else
             {
                 canvasW = (int)Math.Ceiling(2 * (250 + Pad) * scale) + 4;
-                canvasH = (int)Math.Ceiling((FloatGap + 560 + Pad) * scale) + 4;
+                canvasH = (int)Math.Ceiling((FloatGap + 640 + Pad) * scale) + 4;
             }
             var bmi = new Native.BITMAPINFOHEADER();
             bmi.biSize = Marshal.SizeOf(typeof(Native.BITMAPINFOHEADER));
@@ -484,8 +513,10 @@ namespace Gili
             if (expanded) return View.Expanded;
             if (toast != null) return toast.View;
             if ((AutoHide || SmartQuiet()) && !revealed) return View.Hint;
-            if (MediaVisible()) return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
+            // A pinned tab is an explicit choice: it keeps its summary on screen even when
+            // something is playing. Without a pin, the media mini-player keeps its priority.
             if (PinnedPage >= 0) return View.Pinned;
+            if (MediaVisible()) return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
             return View.Idle;
         }
 
@@ -546,7 +577,7 @@ namespace Gili
                 default: r = size.Height / 2; break;
             }
             // A notch hangs from the screen edge: gently rounded bottom corners instead of pill ends.
-            if (Notch) r = Math.Min(r, size.Height <= 46 ? 13f : size.Height <= 90 ? 20f : 30f);
+            if (Notch && !PinOpen) r = Math.Min(r, size.Height <= 46 ? 13f : size.Height <= 90 ? 20f : 30f);
             return r;
         }
 
@@ -568,7 +599,7 @@ namespace Gili
             bubble.Target = BubbleWanted() ? 1 : 0;
             opacity.Target = 1;
             bool full = FullScreenSize && current == View.Expanded;
-            topGap.Target = current == View.Hint || Notch || full ? 0 : FloatGap;
+            topGap.Target = current == View.Hint || (Notch && !PinOpen) || full ? 0 : FloatGap;
             UpdateClickThrough();
             spectrum.SetActive(VisualizerVisible() && !spectrum.Failed && !mediaInfo.TrackKey.StartsWith("demo"));
             if (!frameTimer.Enabled)
@@ -673,7 +704,11 @@ namespace Gili
                 pxH = Math.Min(canvasH, (int)Math.Ceiling((gap + Math.Max(H, BubbleSize) + Pad) * scale));
                 cx = pxW / scale / 2f;
             }
-            windowLeftPx = monitorPx.Left + monitorPx.Width / 2 - pxW / 2; // needed while drawing (glass backdrop mapping)
+            // Horizontal anchor: left, centre or right. The padding keeps the shadow and notch ears on-screen.
+            string position = NotchPosition;
+            if (position == "left") windowLeftPx = monitorPx.Left;
+            else if (position == "right") windowLeftPx = monitorPx.Right - pxW;
+            else windowLeftPx = monitorPx.Left + monitorPx.Width / 2 - pxW / 2; // needed while drawing (glass backdrop mapping)
             if (Environment.GetEnvironmentVariable("NOTCH_DEBUG_RECT") == "1" && lastRectDebug != windowLeftPx + "/" + pxW + "/" + scale + "/" + monitorPx)
             {
                 lastRectDebug = windowLeftPx + "/" + pxW + "/" + scale + "/" + monitorPx;
@@ -690,7 +725,7 @@ namespace Gili
             shellRect = new RectangleF(cx - W / 2, gap, W, H);
             float cy = gap + Math.Min(H, 40f) / 2f;
             // Notch shape: the top corners straighten as the island touches the screen edge.
-            float topR = Notch ? R * Ease.Clamp01(gap / FloatGap) : R;
+            float topR = Notch && !PinOpen ? R * Ease.Clamp01(gap / FloatGap) : R;
 
             // As the island shrinks into the hint line it changes from the theme background to the line colour.
             float hintness = Ease.Clamp01((22f - H) / 16f);
@@ -724,7 +759,7 @@ namespace Gili
                 }
                 // Notch: the ears (concave fillets) grow in as the island reaches the screen edge, so it looks like it
                 // grows out of the bezel. Body and ears are one shape, so solid themes and glass both fill it.
-                float ear = Notch ? NotchEar * Ease.Clamp01(1 - gap / FloatGap) * (1 - Ease.Clamp01(hintness * 1.5f)) : 0;
+                float ear = Notch && !PinOpen ? NotchEar * Ease.Clamp01(1 - gap / FloatGap) * (1 - Ease.Clamp01(hintness * 1.5f)) : 0;
                 using (var shape = ear > 0.5f ? Theme.NotchPath(shellRect, R, ear) : Theme.Round(shellRect, topR, R))
                 {
                     if (glass) DrawGlass(shape, shellRect, R);
@@ -757,6 +792,14 @@ namespace Gili
         bool Notch { get { return settings.Get("shape", "notch") != "float"; } }
         bool Minimal { get { return settings.Get("shape", "notch") == "minimal"; } }
         bool FullScreenSize { get { return settings.Get("size", "m") == "full"; } }
+        string NotchPosition
+        {
+            get
+            {
+                string p = settings.Get("position", "center");
+                return p == "left" || p == "right" ? p : "center";
+            }
+        }
 
         float SizeFactor()
         {
@@ -887,19 +930,24 @@ namespace Gili
             page = IslandTabs[idx];
             if (page == SettingsPage) RefreshAutoStart();
             if (page == NotifPage || FullScreenSize) MarkNotifsRead();
+            if (page == SystemPage || FullScreenSize) ResumeStats();
             pageSpring.Snap(idx);
             Kick();
+            SyncVoice();
         }
 
         void SetPage(int pg)
         {
+            if (aiInputActive && pg != page) { aiInput = ""; aiCaret = 0; EndAssistantInput(true); }
             int idx = Array.IndexOf(IslandTabs, pg);
             if (idx < 0) idx = 0;
             page = IslandTabs[idx];
             if (page == SettingsPage) RefreshAutoStart();
             if (page == NotifPage) MarkNotifsRead();
+            if (page == SystemPage || FullScreenSize) ResumeStats();
             pageSpring.Target = idx;
             Kick();
+            SyncVoice();
         }
 
         string HitAt(PointF p)
@@ -913,6 +961,8 @@ namespace Gili
         {
             pointerInside = true;
             leaveTimer.Stop();
+            // The user is back: once they leave again, the island can collapse as usual.
+            aiHoldUntil = DateTime.MinValue;
             if (!expanded) { hoverTimer.Stop(); hoverTimer.Start(); }
         }
 
@@ -1003,6 +1053,8 @@ namespace Gili
                 ScrollAgents(e.Delta);
                 return;
             }
+            // The assistant never scrolls: its answers are brief and auto-fit.
+            if (expanded && page == AssistantPage) return;
             volume = Ease.Clamp01(volume + e.Delta / 120f * 0.04f);
             volumeBar.Target = volume;
             audio.SetVolume(volume);
@@ -1111,7 +1163,7 @@ namespace Gili
                 Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
             if (fs == fullscreen) return;
             fullscreen = fs;
-            if (fs) expanded = false;
+            if (fs && !PinOpen) expanded = false;
             Kick();
         }
 

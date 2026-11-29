@@ -329,34 +329,41 @@ namespace Gili
 
         // ---- expanded -----------------------------------------------------------------------
 
-        static readonly int[] IslandTabs = { 0, WeatherPage, ShelfPage, NotifPage, ClipboardPage, AgentsPage, SettingsPage };
+        static readonly int[] IslandTabs = { 0, WeatherPage, ShelfPage, NotifPage, ClipboardPage, AgentsPage, SystemPage, AssistantPage, SettingsPage };
         const char RobotIcon = '\uE99A';
-        static readonly char[] IslandTabIcons = { Theme.IconMusic, Theme.IconSun, Theme.IconFolder, Theme.IconBell, Theme.IconPaste, RobotIcon, Theme.IconSettings };
+        static readonly char[] IslandTabIcons = { Theme.IconMusic, Theme.IconSun, Theme.IconFolder, Theme.IconBell, Theme.IconPaste, RobotIcon, Theme.IconSystem, Theme.IconChat, Theme.IconSettings };
 
         void DrawExpanded(float w, float h, DateTime now)
         {
             if (FullScreenSize) { DrawFullScreen(w, h, now); return; }
 
-            paint.FillRound(new RectangleF(14 + pageSpring.Value * 36, 12, 32, 26), 13, Theme.FillHover);
+            paint.FillRound(new RectangleF(14 + pageSpring.Value * 34, 12, 30, 26), 13, Theme.FillHover);
             for (int i = 0; i < IslandTabs.Length; i++)
             {
                 int k = i;
-                var r = new RectangleF(14 + i * 36, 12, 32, 26);
+                var r = new RectangleF(14 + i * 34, 12, 30, 26);
                 bool on = IslandTabs[i] == page;
                 if (Hover("tab" + i) && !on) paint.FillRound(r, 13, Theme.Fill);
-                paint.Icon(IslandTabIcons[i], 14, on ? Theme.Text : Theme.Sub, r.X + 16, r.Y + 13);
-                if (IslandTabs[i] == NotifPage && unreadNotifs > 0) paint.FillCircle(r.X + 23, r.Y + 6, 3.5f, Theme.Green);
-                if (IslandTabs[i] == AgentsPage && HasBlockedAgent()) paint.FillCircle(r.X + 23, r.Y + 6, 3.5f, Theme.Orange);
+                paint.Icon(IslandTabIcons[i], 14, on ? Theme.Text : Theme.Sub, r.X + 15, r.Y + 13);
+                if (IslandTabs[i] == NotifPage && unreadNotifs > 0) paint.FillCircle(r.X + 22, r.Y + 6, 3.5f, Theme.Green);
+                if (IslandTabs[i] == AgentsPage && HasBlockedAgent()) paint.FillCircle(r.X + 22, r.Y + 6, 3.5f, Theme.Orange);
                 AddHit(r, "tab" + i, delegate { SetPage(IslandTabs[k]); });
             }
 
             if (page != SettingsPage)
             {
-                var pr = new RectangleF(270, 12, 30, 26);
+                var pr = new RectangleF(326, 12, 30, 26);
                 bool pinned = PinnedPage == page;
+                bool open = PinOpen;
                 if (Hover("pin")) paint.FillRound(pr, 13, Theme.Fill);
-                if (pinned) paint.FillRound(pr, 13, Theme.WithAlpha(Theme.DefaultAccent, 0.2f));
+                if (pinned) paint.FillRound(pr, 13, Theme.WithAlpha(Theme.DefaultAccent, open ? 0.34f : 0.2f));
                 paint.Icon(PinIcon, 13.5f, pinned ? Theme.DefaultAccent : Theme.Sub, pr.X + 15, pr.Y + 13);
+                // Two tiny dots mark the double pin: the panel will not collapse.
+                if (open)
+                {
+                    paint.FillCircle(pr.Right - 6, pr.Y + 5, 2.4f, Theme.DefaultAccent);
+                    paint.FillCircle(pr.Right - 11, pr.Y + 5, 2.4f, Theme.DefaultAccent);
+                }
                 int pinPage = page;
                 AddHit(pr, "pin", delegate { TogglePin(pinPage); });
             }
@@ -408,6 +415,8 @@ namespace Gili
             else if (id == NotifPage) DrawNotifPage(w, h);
             else if (id == ClipboardPage) DrawClipboardPage(w, h);
             else if (id == AgentsPage) DrawAgentsPage(w, h);
+            else if (id == SystemPage) DrawSystemPage(w, h);
+            else if (id == AssistantPage) DrawAssistantPage(w, h);
             else DrawSettingsPage(w, h);
         }
 
@@ -608,11 +617,13 @@ namespace Gili
                 case 2: return 238;           // prayer + Hijri/weather strip
                 case WeatherPage: return 262;
                 case AgentsPage: return 288;
+                case SystemPage: return 400;
+                case AssistantPage: return 340;
                 case AgendaPage: return 250;
                 case NotifPage: return 250;
                 case ClipboardPage: return 226;
                 case ShelfPage: return 232;
-                case SettingsPage: return 558;
+                case SettingsPage: return 600;
                 default: return 212;
             }
         }

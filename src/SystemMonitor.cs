@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.IO;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using WinTimer = System.Windows.Forms.Timer;
@@ -10,8 +10,8 @@ using WinTimer = System.Windows.Forms.Timer;
 namespace Gili
 {
     /// <summary>
-    /// The System tab: CPU, memory and disk gauges plus live download / upload speed with a one-minute graph.
-    /// Sampled once a second, and only while the tab is open.
+    /// The Monitoring tab: FPS of the foreground game plus CPU, memory and network use.
+    /// Sampled once a second, and only while the tab is visible.
     /// </summary>
     partial class IslandForm
     {
@@ -31,33 +31,55 @@ namespace Gili
 
         const int History = 60;
         static readonly Color CpuColor = Color.FromArgb(255, 255, 140, 90), RamColor = Color.FromArgb(255, 170, 140, 255),
-                              DiskColor = Color.FromArgb(255, 90, 200, 160), DownColor = Color.FromArgb(255, 90, 176, 255),
-                              UpColor = Color.FromArgb(255, 255, 196, 61);
+                              DownColor = Color.FromArgb(255, 90, 176, 255), GpuColor = Color.FromArgb(255, 120, 220, 255);
         readonly WinTimer statsTimer = new WinTimer { Interval = 1000 };
-        readonly Queue<float> downHistory = new Queue<float>(), upHistory = new Queue<float>();
+        readonly FpsMonitor fps = new FpsMonitor();
+        readonly GpuMonitor gpu = new GpuMonitor();
+        readonly Queue<float> fpsHistory = new Queue<float>(), cpuHistory = new Queue<float>(),
+                              ramHistory = new Queue<float>(), netHistory = new Queue<float>(), gpuHistory = new Queue<float>();
+        readonly List<FpsSample> otherGames = new List<FpsSample>();
         ulong lastIdle, lastKernel, lastUser;
-        long lastRx = -1, lastTx = -1;
+        long lastRx = -1;
         DateTime lastNetSample;
-        float cpuLoad, ramLoad, diskLoad, downBps, upBps;
-        double ramUsedGb, ramTotalGb, diskFreeGb;
+        float cpuLoad, downBps, gpuLoad;
+        double ramUsedGb;
+        int gamePid = -1;
+        float gameFps, gameAverage;
+        bool gameFullscreen;
+        string gameName = "";
+        FrameStats frameStats;
         bool statsPrimed;
 
         void StartStats()
         {
             statsTimer.Tick += delegate
             {
-                if (!expanded || page != SystemPage) { statsTimer.Stop(); statsPrimed = false; return; }
+                // Pinning Monitoring keeps the FPS summary live even when the island is collapsed.
+                bool pinned = PinnedPage == SystemPage;
+                if (!pinned && (!expanded || (page != SystemPage && !FullScreenSize)))
+                {
+                    statsTimer.Stop();
+                    statsPrimed = false;
+                    fps.Stop();
+                    return;
+                }
+                if (!fps.Running) fps.Start();
                 SampleStats();
+                SampleFps();
                 Kick();
             };
         }
 
-        /// <summary>Called when the System tab becomes visible.</summary>
+        /// <summary>Called when the Monitoring tab becomes visible.</summary>
         void ResumeStats()
         {
-            if (statsTimer.Enabled) return;
-            SampleStats(); // prime the counters so the first visible numbers are real
-            statsTimer.Start();
+            if (!statsTimer.Enabled)
+            {
+                SampleStats(); // prime the counters so the first visible numbers are real
+                statsTimer.Start();
+            }
+            if (!fps.Running) fps.Start();
+            Kick();
         }
 
         void SampleStats()
@@ -77,43 +99,51 @@ namespace Gili
                 }
 
                 var mem = new MEMORYSTATUSEX();
-                if (GlobalMemoryStatusEx(mem))
-                {
-                    ramLoad = mem.dwMemoryLoad / 100f;
-                    ramTotalGb = mem.ullTotalPhys / 1073741824.0;
-                    ramUsedGb = (mem.ullTotalPhys - mem.ullAvailPhys) / 1073741824.0;
-                }
+                if (GlobalMemoryStatusEx(mem)) ramUsedGb = (mem.ullTotalPhys - mem.ullAvailPhys) / 1073741824.0;
 
-                var sys = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
-                if (sys.IsReady)
-                {
-                    diskLoad = 1f - (float)sys.AvailableFreeSpace / sys.TotalSize;
-                    diskFreeGb = sys.AvailableFreeSpace / 1073741824.0;
-                }
-
-                long rx = 0, tx = 0;
+                long rx = 0;
                 foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
                 {
                     if (nic.OperationalStatus != OperationalStatus.Up || nic.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
                         nic.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                    var st = nic.GetIPStatistics();
-                    rx += st.BytesReceived;
-                    tx += st.BytesSent;
+                    rx += nic.GetIPStatistics().BytesReceived;
                 }
                 var now = DateTime.UtcNow;
                 if (statsPrimed && lastRx >= 0)
                 {
                     double secs = Math.Max(0.2, (now - lastNetSample).TotalSeconds);
                     downBps = (float)Math.Max(0, (rx - lastRx) / secs);
-                    upBps = (float)Math.Max(0, (tx - lastTx) / secs);
-                    downHistory.Enqueue(downBps); upHistory.Enqueue(upBps);
-                    while (downHistory.Count > History) downHistory.Dequeue();
-                    while (upHistory.Count > History) upHistory.Dequeue();
                 }
-                lastRx = rx; lastTx = tx; lastNetSample = now;
+                lastRx = rx; lastNetSample = now;
                 statsPrimed = true;
+
+                gpu.Sample();
+                gpuLoad = gpu.Usage;
+                EnqueueHistory(cpuHistory, cpuLoad);
+                EnqueueHistory(ramHistory, (float)ramUsedGb);
+                EnqueueHistory(netHistory, downBps);
+                EnqueueHistory(gpuHistory, gpuLoad);
             }
             catch (Exception ex) { Log.Write("stats: " + ex.Message); }
+        }
+
+        static void EnqueueHistory(Queue<float> history, float value)
+        {
+            history.Enqueue(value);
+            while (history.Count > History) history.Dequeue();
+        }
+
+        static float HistoryMax(Queue<float> history, int window, float floor)
+        {
+            int skip = Math.Max(0, history.Count - window);
+            float max = floor;
+            int index = 0;
+            foreach (float value in history)
+            {
+                if (index++ < skip) continue;
+                max = Math.Max(max, value);
+            }
+            return max * 1.15f;
         }
 
         static string Speed(float bytesPerSecond)
@@ -128,63 +158,493 @@ namespace Gili
 
         // ---- page -----------------------------------------------------------------------------------
 
-        void DrawGauge(float cx, float cy, float value, Color c, string label, string detail)
+        static readonly string[] DesktopApps =
         {
-            const float r = 27;
-            paint.Ring(cx, cy, r, 6, value, Theme.WithAlpha(c, 0.18f), c);
-            paint.TextCenter((int)Math.Round(value * 100) + "%", Theme.Semi(14f), Theme.Text, cx, cy);
-            paint.TextCenter(label, Theme.Semi(11.5f), Theme.Text, cx, cy + r + 15);
-            paint.TextCenter(detail, Theme.Ui(10.5f), Theme.Sub, cx, cy + r + 30);
+            "explorer", "dwm", "shellexperiencehost", "startmenuexperiencehost", "textinputhost",
+            "searchhost", "applicationframehost", "systemsettings", "taskmgr", "opera", "chrome",
+            "msedge", "firefox", "brave", "vivaldi", "discord", "spotify", "steam", "steamwebhelper",
+            "mailclient", "herdr-app", "razerappengine", "nzxt cam", "streamdock", "opacitywnd",
+            "ramesiasnotch", "windowsterminal", "wt", "code", "code-insiders", "devenv",
+            "powershell", "pwsh", "cmd", "conhost", "opencode", "nvidia app"
+        };
+
+        static bool IsDesktopApp(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return true;
+            name = name.ToLowerInvariant();
+            foreach (string app in DesktopApps) if (name == app) return true;
+            return false;
         }
 
-        void DrawSystemPage(float w, float h)
+        static string ProcessName(int pid)
         {
-            if (!statsPrimed)
+            try { return Process.GetProcessById(pid).ProcessName; }
+            catch (Exception) { return "PID " + pid; }
+        }
+
+        static int ForegroundPid()
+        {
+            IntPtr h = Native.GetForegroundWindow();
+            if (h == IntPtr.Zero) return -1;
+            uint pid;
+            Native.GetWindowThreadProcessId(h, out pid);
+            if (pid == 0 || pid == (uint)Process.GetCurrentProcess().Id) return -1;
+            return (int)pid;
+        }
+
+        static Color FpsColor(float value)
+        {
+            if (value >= 50) return Theme.Green;
+            if (value >= 30) return Theme.Orange;
+            if (value > 0) return Theme.Red;
+            return Theme.Faint;
+        }
+
+        /// <summary>Jitter mood: 0 happy, 1 neutral, 2 sad, 3 crying.</summary>
+        static int JitterMood(float jitter)
+        {
+            if (jitter <= 1.0f) return 0;
+            if (jitter <= 2.5f) return 1;
+            if (jitter <= 5.0f) return 2;
+            return 3;
+        }
+
+        static Color MoodColor(int mood)
+        {
+            if (mood == 0) return Theme.Green;
+            if (mood == 1) return Color.FromArgb(255, 205, 205, 215);
+            if (mood == 2) return Theme.Orange;
+            return Theme.Red;
+        }
+
+        void DrawMoodFace(RectangleF r, int mood)
+        {
+            Color c = MoodColor(mood);
+            float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+            float rad = Math.Min(r.Width, r.Height) / 2f;
+            paint.FillCircle(cx, cy, rad, Theme.WithAlpha(c, 0.16f));
+            float eye = Math.Max(0.8f, rad * 0.16f);
+            paint.FillCircle(cx - rad * 0.34f, cy - rad * 0.2f, eye, c);
+            paint.FillCircle(cx + rad * 0.34f, cy - rad * 0.2f, eye, c);
+
+            var mouth = new RectangleF(cx - rad * 0.5f, cy - rad * 0.05f, rad, rad * 0.75f);
+            var pen = paint.P(Theme.WithAlpha(c, 0.9f), Math.Max(1f, rad * 0.12f));
+            if (mood == 0) paint.G.DrawArc(pen, mouth, 20, 140);        // smile
+            else if (mood == 1) paint.G.DrawLine(pen, cx - rad * 0.35f, cy + rad * 0.32f, cx + rad * 0.35f, cy + rad * 0.32f);
+            else paint.G.DrawArc(pen, mouth, 200, 140);                 // frown
+            if (mood == 3)
             {
-                paint.TextCenter("Mengukur…", Theme.Ui(12f), Theme.Sub, w / 2, 120);
-                return;
+                Color tear = Color.FromArgb(220, 120, 200, 255);
+                paint.FillCircle(cx - rad * 0.34f, cy + rad * 0.12f, rad * 0.13f, tear);
+                paint.FillCircle(cx + rad * 0.34f, cy + rad * 0.12f, rad * 0.13f, tear);
             }
-            float gy = 92;
-            DrawGauge(58, gy, cpuLoad, CpuColor, "CPU", "prosesor");
-            DrawGauge(146, gy, ramLoad, RamColor, "RAM", Gb(ramUsedGb) + " / " + Gb(ramTotalGb));
-            DrawGauge(234, gy, diskLoad, DiskColor, "Disk", Gb(diskFreeGb) + " bebas");
-
-            // network: speeds and a one-minute graph
-            var box = new RectangleF(286, 52, w - 286 - 18, 134);
-            paint.FillRound(box, 14, Theme.Fill);
-            paint.Text("↓", Theme.Semi(13f), DownColor, box.X + 12, box.Y + 18);
-            paint.Text(Speed(downBps), Theme.Semi(12.5f), Theme.Text, box.X + 26, box.Y + 18);
-            paint.Text("↑", Theme.Semi(13f), UpColor, box.X + 12, box.Y + 38);
-            paint.Text(Speed(upBps), Theme.Semi(12.5f), Theme.Text, box.X + 26, box.Y + 38);
-            var graph = new RectangleF(box.X + 10, box.Y + 54, box.Width - 20, box.Height - 64);
-            float max = 1;
-            foreach (var v in downHistory) max = Math.Max(max, v);
-            foreach (var v in upHistory) max = Math.Max(max, v);
-            DrawSpark(graph, upHistory, max, UpColor);
-            DrawSpark(graph, downHistory, max, DownColor);
-            paint.Text("60 detik terakhir", Theme.Ui(9.5f), Theme.Faint, graph.X, graph.Bottom + 1);
         }
 
-        void DrawSpark(RectangleF r, Queue<float> values, float max, Color c)
+        /// <summary>Which datum the pinned/collapsed Monitoring summary shows. "auto" = FPS while
+        /// a game is presenting, otherwise CPU/RAM. The expanded page selects it by clicking a tile.</summary>
+        string MonitorMetric
         {
-            if (values.Count < 2) return;
-            var pts = new List<PointF>();
-            int i = 0, n = values.Count;
-            float step = r.Width / (History - 1), x0 = r.Right - step * (n - 1);
-            foreach (var v in values)
+            get
             {
-                pts.Add(new PointF(x0 + step * i, r.Bottom - r.Height * Math.Min(1, v / max)));
+                string m = settings.Get("monitor.pin", "auto");
+                return m == "fps" || m == "cpu" || m == "ram" || m == "net" || m == "gpu" ||
+                       m == "low1" || m == "low01" || m == "jitter" ? m : "auto";
+            }
+        }
+
+        float MonitorTitleSize
+        {
+            get
+            {
+                string m = MonitorMetric;
+                return (m == "fps" || m == "auto") && gamePid > 0 ? 14f : 12f;
+            }
+        }
+
+        int FrameWindowSeconds
+        {
+            get
+            {
+                int s = settings.GetInt("monitor.window", 60);
+                return s == 10 || s == 30 || s == 60 ? s : 60;
+            }
+        }
+
+        void SelectWindow(int seconds)
+        {
+            if (seconds != 10 && seconds != 30 && seconds != 60) return;
+            settings.Set("monitor.window", seconds);
+            settings.Save();
+            if (gamePid > 0) frameStats = fps.StatsFor(gamePid, seconds);
+            int skip = Math.Max(0, fpsHistory.Count - seconds);
+            float sum = 0;
+            int used = 0, index = 0;
+            foreach (float value in fpsHistory)
+            {
+                if (index++ < skip) continue;
+                sum += value;
+                used++;
+            }
+            if (used > 0) gameAverage = sum / used;
+            Kick();
+        }
+
+        void SelectMetric(string metric)
+        {
+            // Clicking the already-selected tile returns to the automatic FPS/CPU summary.
+            string next = PinnedPage == SystemPage && MonitorMetric == metric ? "auto" : metric;
+            settings.Set("monitor.pin", next);
+            if (PinnedPage != SystemPage) settings.Set("pin", SystemPage.ToString());
+            settings.Save();
+            if (PinnedPage == SystemPage) ResumeStats();
+            Kick();
+        }
+
+        void MonitorBadge(out string number, out string label)
+        {
+            string metric = MonitorMetric;
+            if (metric == "auto") metric = gamePid > 0 ? "fps" : "cpu";
+            switch (metric)
+            {
+                case "fps":
+                    number = gamePid > 0 ? ((int)Math.Round(gameFps)).ToString() : "—";
+                    label = "FPS";
+                    break;
+                case "ram":
+                    number = ramUsedGb.ToString("0.0").Replace('.', ',');
+                    label = "GB RAM";
+                    break;
+                case "net":
+                    double bits = downBps * 8;
+                    if (bits >= 1e6)
+                    {
+                        number = (bits / 1e6).ToString(bits >= 1e8 ? "0" : "0.0").Replace('.', ',');
+                        label = "Mbps";
+                    }
+                    else if (bits >= 1e3)
+                    {
+                        number = (bits / 1e3).ToString("0");
+                        label = "Kbps";
+                    }
+                    else
+                    {
+                        number = "0";
+                        label = "Kbps";
+                    }
+                    break;
+                case "gpu":
+                    number = gpu.Available ? ((int)Math.Round(gpuLoad * 100)) + "%" : "—";
+                    label = "GPU";
+                    break;
+                case "low1":
+                    number = frameStats != null ? ((int)Math.Round(frameStats.OnePercentLow)).ToString() : "—";
+                    label = "1% LOW";
+                    break;
+                case "low01":
+                    number = frameStats != null ? ((int)Math.Round(frameStats.PointOnePercentLow)).ToString() : "—";
+                    label = "0,1%";
+                    break;
+                case "jitter":
+                    number = frameStats != null ? frameStats.JitterMs.ToString("0.0").Replace('.', ',') : "—";
+                    label = "JITTER";
+                    break;
+                default:
+                    number = ((int)Math.Round(cpuLoad * 100)) + "%";
+                    label = "CPU";
+                    break;
+            }
+        }
+
+        void SampleFps()
+        {
+            var samples = fps.Sample();
+            if (samples == null) return;
+
+            int pid = ForegroundPid();
+            FpsSample current = null;
+            foreach (var sample in samples)
+            {
+                if (sample.Pid == pid) { current = sample; break; }
+            }
+
+            bool fullscreen = pid > 0 && Native.IsFullscreenOnMonitor(monitorHandle);
+            bool desktop = pid <= 0 || (IsDesktopApp(ProcessName(pid)) && !fullscreen);
+            // A foreground app only becomes the monitored one when it is actually presenting.
+            // Once it is, a pause keeps its name on screen with 0 FPS instead of flickering away.
+            if (!desktop && (current != null || pid == gamePid))
+            {
+                if (pid != gamePid)
+                {
+                    gamePid = pid;
+                    gameName = current != null ? current.Name : ProcessName(pid);
+                    fpsHistory.Clear();
+                }
+                if (current != null) gameName = current.Name;
+                gameFullscreen = fullscreen;
+                gameFps = current != null ? current.Fps : 0;
+                fpsHistory.Enqueue(gameFps);
+                while (fpsHistory.Count > History) fpsHistory.Dequeue();
+                int window = FrameWindowSeconds;
+                int skip = Math.Max(0, fpsHistory.Count - window);
+                float sum = 0;
+                int used = 0, index = 0;
+                foreach (float value in fpsHistory)
+                {
+                    if (index++ < skip) continue;
+                    sum += value;
+                    used++;
+                }
+                gameAverage = used > 0 ? sum / used : 0;
+            }
+            else
+            {
+                gamePid = -1;
+                gameFps = gameAverage = 0;
+                gameFullscreen = false;
+                gameName = "";
+                fpsHistory.Clear();
+            }
+            frameStats = gamePid > 0 && current != null ? fps.StatsFor(gamePid, FrameWindowSeconds) : null;
+
+            otherGames.Clear();
+            foreach (var sample in samples)
+            {
+                if (sample.Pid == gamePid || sample.Fps < 5f || IsDesktopApp(sample.Name)) continue;
+                otherGames.Add(sample);
+                if (otherGames.Count == 2) break;
+            }
+        }
+
+        void DrawStatCard(RectangleF r, string metric, string label, string value, string extra,
+                          Color accent, Queue<float> history, float max, int window)
+        {
+            bool selected = MonitorMetric == metric;
+            paint.FillRound(r, 11, selected ? Theme.WithAlpha(accent, 0.13f) : Hover("mon." + metric) ? Theme.FillHover : Theme.Fill);
+            if (selected)
+            {
+                using (var path = Theme.Round(r, 11))
+                using (var pen = new Pen(Theme.WithAlpha(accent, 0.7f), 1f))
+                    paint.G.DrawPath(pen, path);
+            }
+            paint.FillCircle(r.X + 10, r.Y + 11, 2.8f, accent);
+            paint.Text(label, Theme.Ui(9.5f), Theme.Faint, r.X + 17, r.Y + 11);
+            if (!string.IsNullOrEmpty(extra))
+                paint.TextRight(extra, Theme.Ui(8f), Theme.Faint, r.Right - 9, r.Y + 11);
+            paint.Text(value, Theme.Semi(11.5f), Theme.Text, r.X + 10, r.Y + 25, r.Width - 20, StringAlignment.Near);
+            DrawStatSpark(new RectangleF(r.X + 10, r.Y + 40, r.Width - 20, r.Height - 48), history, max, accent, window);
+            AddHit(r, "mon." + metric, delegate { SelectMetric(metric); });
+        }
+
+        void DrawFrameCard(RectangleF r, string metric, string label, string value, Color accent)
+        {
+            bool selected = MonitorMetric == metric;
+            paint.FillRound(r, 11, selected ? Theme.WithAlpha(accent, 0.13f) : Hover("mon." + metric) ? Theme.FillHover : Theme.Fill);
+            if (selected)
+            {
+                using (var path = Theme.Round(r, 11))
+                using (var pen = new Pen(Theme.WithAlpha(accent, 0.7f), 1f))
+                    paint.G.DrawPath(pen, path);
+            }
+            paint.FillCircle(r.X + 10, r.Y + 12, 2.8f, accent);
+            paint.Text(label, Theme.Ui(9.5f), Theme.Faint, r.X + 17, r.Y + 12);
+            Color valueColor = Theme.Text;
+            int mood = -1;
+            if (metric == "jitter" && frameStats != null)
+            {
+                mood = JitterMood(frameStats.JitterMs);
+                valueColor = MoodColor(mood);
+            }
+            paint.Text(value, Theme.Semi(14f), valueColor, r.X + 10, r.Y + 31, r.Width - 20, StringAlignment.Near);
+            if (mood >= 0) DrawMoodFace(new RectangleF(r.Right - 29, r.Y + 2, 18, 18), mood);
+            AddHit(r, "mon." + metric, delegate { SelectMetric(metric); });
+        }
+
+        void DrawStatSpark(RectangleF r, Queue<float> values, float max, Color c, int window)
+        {
+            int count = Math.Min(values.Count, window);
+            if (count < 2) return;
+            int skip = Math.Max(0, values.Count - count);
+            max = Math.Max(0.0001f, max);
+            float step = r.Width / Math.Max(1, window - 1), x0 = r.Right - step * (count - 1);
+            var points = new List<PointF>();
+            int i = 0, index = 0;
+            foreach (float value in values)
+            {
+                if (index++ < skip) continue;
+                points.Add(new PointF(x0 + step * i, r.Bottom - r.Height * Math.Min(1f, value / max)));
                 i++;
             }
             using (var area = new GraphicsPath())
             {
-                area.AddLine(pts[0].X, r.Bottom, pts[0].X, pts[0].Y);
-                area.AddLines(pts.ToArray());
-                area.AddLine(pts[pts.Count - 1].X, pts[pts.Count - 1].Y, pts[pts.Count - 1].X, r.Bottom);
+                area.AddLine(points[0].X, r.Bottom, points[0].X, points[0].Y);
+                area.AddLines(points.ToArray());
+                area.AddLine(points[points.Count - 1].X, points[points.Count - 1].Y, points[points.Count - 1].X, r.Bottom);
                 area.CloseFigure();
-                paint.G.FillPath(paint.B(Theme.WithAlpha(c, 0.18f)), area);
+                paint.G.FillPath(paint.B(Theme.WithAlpha(c, 0.13f)), area);
             }
-            paint.G.DrawLines(paint.P(c, 1.6f), pts.ToArray());
+            paint.G.DrawLine(paint.P(Theme.WithAlpha(Theme.Text, 0.07f), 1f), r.X, r.Bottom, r.Right, r.Bottom);
+            paint.G.DrawLines(paint.P(c, 1.3f), points.ToArray());
+        }
+
+        void DrawFpsGraph(RectangleF r)
+        {
+            paint.FillRound(r, 12, Theme.Fill);
+
+            // Window selector: the FPS graph and the frame-time stats share this choice.
+            float tx = r.X + 10;
+            var tiny = Theme.Ui(9f);
+            paint.Text("Ventana", tiny, Theme.Faint, tx, r.Y + 12);
+            tx += paint.Measure("Ventana", tiny) + 7;
+            string[] labels = { "10s", "30s", "60s" };
+            int[] seconds = { 10, 30, 60 };
+            for (int k = 0; k < labels.Length; k++)
+            {
+                int sec = seconds[k];
+                float tw = paint.Measure(labels[k], Theme.Semi(9f)) + 12;
+                var tab = new RectangleF(tx, r.Y + 3, tw, 18);
+                bool on = FrameWindowSeconds == sec;
+                if (on) paint.FillRound(tab, 9, Theme.FillHover);
+                else if (Hover("win" + sec)) paint.FillRound(tab, 9, Theme.Fill);
+                paint.TextCenter(labels[k], Theme.Semi(9f), on ? Theme.Text : Theme.Sub, tab.X + tab.Width / 2, tab.Y + 9);
+                AddHit(tab, "win" + sec, delegate { SelectWindow(sec); });
+                tx += tw + 3;
+            }
+
+            int count = Math.Min(fpsHistory.Count, FrameWindowSeconds);
+            if (count < 2)
+            {
+                paint.TextCenter("Esperando fotogramas…", Theme.Ui(10.5f), Theme.Faint, r.X + r.Width / 2, r.Y + r.Height / 2);
+                return;
+            }
+            int skip = fpsHistory.Count - count, index = 0;
+            var values = new List<float>();
+            foreach (float value in fpsHistory)
+            {
+                if (index++ < skip) continue;
+                values.Add(value);
+            }
+
+            float max = 60f;
+            foreach (float value in values) max = Math.Max(max, value);
+            max = (float)Math.Ceiling(Math.Max(60f, max * 1.15f) / 30f) * 30f;
+            paint.TextRight(((int)max).ToString(), Theme.Ui(9.5f), Theme.Faint, r.Right - 10, r.Y + 12);
+
+            float top = r.Y + 27, bottom = r.Bottom - 10, left = r.X + 10, right = r.Right - 10;
+            float step = (right - left) / Math.Max(1, FrameWindowSeconds - 1), x0 = right - step * (count - 1);
+            var points = new List<PointF>();
+            int i = 0;
+            foreach (float value in values)
+            {
+                points.Add(new PointF(x0 + step * i, bottom - (bottom - top) * Math.Min(1f, value / max)));
+                i++;
+            }
+
+            Color c = FpsColor(gameFps);
+            using (var area = new GraphicsPath())
+            {
+                area.AddLine(points[0].X, bottom, points[0].X, points[0].Y);
+                area.AddLines(points.ToArray());
+                area.AddLine(points[points.Count - 1].X, points[points.Count - 1].Y, points[points.Count - 1].X, bottom);
+                area.CloseFigure();
+                paint.G.FillPath(paint.B(Theme.WithAlpha(c, 0.16f)), area);
+            }
+            paint.G.DrawLines(paint.P(c, 1.7f), points.ToArray());
+
+            if (max > 60f)
+            {
+                float y60 = bottom - (bottom - top) * (60f / max);
+                using (var pen = new Pen(Theme.WithAlpha(Theme.Text, 0.12f * paint.Alpha), 1f))
+                {
+                    pen.DashStyle = DashStyle.Dot;
+                    paint.G.DrawLine(pen, left, y60, right, y60);
+                }
+            }
+        }
+
+        void DrawSystemPage(float w, float h)
+        {
+            paint.Text("Monitoring", Theme.Semi(15f), Theme.Text, 18, 54);
+            bool live = fps.Running;
+            paint.FillCircle(w - 58, 54, 3.5f, live ? Theme.Green : Theme.Orange);
+            paint.Text(live ? "en vivo" : "sin datos", Theme.Ui(10.5f), live ? Theme.Sub : Theme.Faint, w - 50, 54);
+            paint.Text("Clic en un dato para fijarlo en la isla", Theme.Ui(9.5f), Theme.Faint, 18, 72);
+
+            // The big FPS block is itself a selectable tile for the collapsed summary.
+            var hero = new RectangleF(12, 78, 196, 104);
+            bool fpsSelected = MonitorMetric == "fps";
+            if (fpsSelected)
+            {
+                Color fc = FpsColor(gameFps);
+                paint.FillRound(hero, 12, Theme.WithAlpha(fc, 0.10f));
+                using (var path = Theme.Round(hero, 12))
+                using (var pen = new Pen(Theme.WithAlpha(fc, 0.65f), 1.2f))
+                    paint.G.DrawPath(pen, path);
+            }
+            else if (Hover("mon.fps")) paint.FillRound(hero, 12, Theme.Fill);
+            AddHit(hero, "mon.fps", delegate { SelectMetric("fps"); });
+
+            if (gamePid > 0)
+            {
+                string number = ((int)Math.Round(gameFps)).ToString();
+                paint.Text(number, Theme.Semi(44f), FpsColor(gameFps), 16, 106);
+                float numberWidth = paint.Measure(number, Theme.Semi(44f));
+                paint.Text("FPS", Theme.Semi(13f), Theme.Sub, 18 + numberWidth + 8, 113);
+                paint.Text(gameName, Theme.Semi(13f), Theme.Text, 18, 141, 180, StringAlignment.Near);
+                paint.Text(gameFullscreen ? "Juego en primer plano" : "En primer plano", Theme.Ui(10.5f), Theme.Sub, 18, 157, 180, StringAlignment.Near);
+                string detail;
+                if (gameFps > 0.5f)
+                {
+                    detail = (1000f / gameFps).ToString("0.0").Replace('.', ',') + " ms";
+                    if (gameAverage > 0) detail += " · media " + ((int)Math.Round(gameAverage)) + " FPS";
+                }
+                else detail = "Sin fotogramas";
+                paint.Text(detail, Theme.Ui(11f), Theme.Faint, 18, 173, 180, StringAlignment.Near);
+            }
+            else
+            {
+                paint.Text("—", Theme.Semi(32f), Theme.Faint, 18, 110);
+                paint.Text("Sin juego en primer plano", Theme.Semi(13f), Theme.Sub, 18, 141, 180, StringAlignment.Near);
+                paint.Text("Pon un juego en primer plano", Theme.Ui(11f), Theme.Faint, 18, 159, 180, StringAlignment.Near);
+            }
+
+            DrawFpsGraph(new RectangleF(216, 64, w - 234, 128));
+
+            float gap = 8f, fw = (w - 36 - gap * 2) / 3f, fy = 198;
+            string low1 = frameStats != null ? ((int)Math.Round(frameStats.OnePercentLow)) + " FPS" : "—";
+            string low01 = frameStats != null ? ((int)Math.Round(frameStats.PointOnePercentLow)) + " FPS" : "—";
+            string jitter = frameStats != null ? "±" + frameStats.JitterMs.ToString("0.0").Replace('.', ',') + " ms" : "—";
+            DrawFrameCard(new RectangleF(18, fy, fw, 48), "low1", "1% low", low1, Theme.Orange);
+            DrawFrameCard(new RectangleF(18 + fw + gap, fy, fw, 48), "low01", "0,1% low", low01, Theme.Red);
+            DrawFrameCard(new RectangleF(18 + (fw + gap) * 2, fy, fw, 48), "jitter", "Jitter", jitter, Theme.DefaultAccent);
+
+            float cw = (w - 36 - gap * 3) / 4f, py = 254;
+            string gpuValue = gpu.Available ? ((int)Math.Round(gpuLoad * 100)) + "%" : "—";
+            string gpuExtra = gpu.Available ? gpu.VramGb.ToString("0.0").Replace('.', ',') + " GB" : "";
+            DrawStatCard(new RectangleF(18, py, cw, 78), "cpu", "CPU", ((int)Math.Round(cpuLoad * 100)) + "%",
+                         null, CpuColor, cpuHistory, 1f, FrameWindowSeconds);
+            DrawStatCard(new RectangleF(18 + cw + gap, py, cw, 78), "ram", "RAM", Gb(ramUsedGb),
+                         null, RamColor, ramHistory, HistoryMax(ramHistory, FrameWindowSeconds, 1f), FrameWindowSeconds);
+            DrawStatCard(new RectangleF(18 + (cw + gap) * 2, py, cw, 78), "net", "Red", "↓ " + Speed(downBps),
+                         null, DownColor, netHistory, HistoryMax(netHistory, FrameWindowSeconds, 1f), FrameWindowSeconds);
+            DrawStatCard(new RectangleF(18 + (cw + gap) * 3, py, cw, 78), "gpu", "GPU", gpuValue,
+                         gpuExtra, GpuColor, gpuHistory, 1f, FrameWindowSeconds);
+
+            if (otherGames.Count > 0)
+            {
+                paint.Text("Otros activos", Theme.Ui(10f), Theme.Faint, 18, 348);
+                float row = 364;
+                foreach (var sample in otherGames)
+                {
+                    paint.FillCircle(21, row, 2.5f, FpsColor(sample.Fps));
+                    paint.Text(sample.Name, Theme.Semi(11.5f), Theme.Text, 30, row, w - 112, StringAlignment.Near);
+                    paint.TextRight(((int)Math.Round(sample.Fps)) + " FPS", Theme.Semi(11.5f), Theme.Sub, w - 18, row);
+                    row += 18;
+                }
+            }
+            else
+            {
+                paint.Text("Solo la app en primer plano está presentando fotogramas", Theme.Ui(10.5f), Theme.Faint, 18, 348);
+            }
         }
     }
 }

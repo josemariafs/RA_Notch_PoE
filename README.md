@@ -12,6 +12,35 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   [Herdr](https://github.com/rama2555) con su estado (`trabajando`, `te espera`,
   `listo`, `inactivo`), tiempo transcurrido y clic para enfocar el terminal en
   Herdr. Aviso flotante cuando un agente termina o se bloquea.
+- **Monitoring**: FPS real del juego o app que tengas en primer plano, con
+  gráfica de los últimos 60 s, tiempo de fotograma, media, **1% low**, **0,1%
+  low** y **jitter**, más tarjetas con mini-gráficas de CPU, RAM, red y GPU
+  (uso y VRAM). La ventana de análisis se puede cambiar entre **10 s, 30 s y
+  60 s**; las pausas de más de 500 ms se ignoran para no falsear los lows. El
+  FPS se mide con ETW (`DxgKrnl`) y la GPU con los contadores de Windows, sin
+  administrador; solo mientras la pestaña está abierta o fijada. Si la fijas,
+  la isla colapsada muestra solo el dato elegido, sin icono ni nombre de la app:
+  clic sobre FPS, CPU, RAM, red, GPU, 1% low, 0,1% low o jitter en la pestaña
+  desplegada para elegirlo (en Minimal lleva una etiqueta pequeña).
+  El jitter lleva una carita para interpretarlo: feliz ≤1 ms, normal hasta
+  2,5 ms, triste hasta 5 ms y llorando por encima de 5 ms.
+- **Asistente IA**: chat breve con **DeepSeek 4.1 Flash** a través de
+  **OpenCode**. Usa la sesión local de OpenCode, así que no guarda claves
+  propias; requiere tener OpenCode instalado y abierto. El botón **Preguntar**
+  abre el campo de texto dentro del propio notch (Enter envía, Shift+Enter
+  salta de línea, Esc cancela) y la respuesta aparece ahí mismo, sin scroll:
+  el asistente responde en dos frases cortas o tres puntos breves, y si aún así
+  no cupiera, reduce un poco el tamaño y recorta con “…” en vez de pedir scroll. El interruptor **Pantalla** adjunta una captura del monitor a la
+  pregunta (el notch queda fuera de la captura); se apaga y se enciende con un
+  clic y se recuerda entre reinicios. Con Pantalla activo también se envía el
+  título y el proceso de la ventana que estabas usando y una búsqueda web
+  relacionada, para que el modelo identifique el juego o la app y responda con
+  información específica de ese título. El icono de **micrófono** activa el modo
+  manos libres: escucha en español (reconocedor de voz de Windows), envía la
+  pregunta sola y lee la respuesta con la voz SAPI instalada. Mientras la voz
+  está activa el panel se mantiene abierto; en el campo de texto, el micrófono
+  dicta en vez de enviar. Todo el audio se procesa en el equipo. No ejecuta
+  herramientas ni modifica archivos.
 - **Tiempo**: Open-Meteo (global, sin clave), con hora a hora.
 - **Estantería**: arrastra archivos y recógelos luego.
 - **Notificaciones**: mensajes de WhatsApp, Telegram, Teams, correo, etc.
@@ -19,15 +48,20 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   por el sitio que origina el aviso, no solo por el nombre de la app. Si algo
   queda oculto, la pestaña ofrece **Ver todas**.
 - **Portapapeles**: historial de texto, imágenes y archivos.
-- **Ajustes** en español: tema, forma, tamaño, **tipografía (Segoe UI Variable,
-  Inter o Titillium Web)**, visualizador, letra, autoinicio, agentes,
-  notificaciones y más.
+- **Ajustes** en español: tema, forma, **posición del notch (izquierda, centro o
+  derecha)**, tamaño, **tipografía (Segoe UI Variable, Inter o Titillium Web)**,
+  visualizador, letra, autoinicio, agentes, notificaciones y más.
 - **Pinear pestañas**: el icono de pin del panel fija la pestaña actual; con una
   pestaña fijada, la isla colapsada muestra su resumen (música, tiempo,
-  estantería, notificaciones, portapapeles o agentes) en lugar de la hora y el
-  tiempo. Sin pin, muestra hora y tiempo. Si fijas **Notificaciones** y no hay
-  ninguna, el resumen muestra la hora y el tiempo. Clic en el resumen para abrir
-  la pestaña.
+  estantería, notificaciones, portapapeles, agentes, Monitoring o el Asistente)
+  en lugar de la hora y el tiempo. La pestaña fijada tiene prioridad sobre la
+  vista de multimedia: aunque haya un vídeo o música reproduciéndose, la isla
+  muestra el resumen fijado. Sin pin, la multimedia sigue teniendo prioridad. Si
+  fijas **Notificaciones** y no hay ninguna, el resumen muestra la hora y el
+  tiempo. Clic en el resumen para abrir la pestaña. Un **segundo clic** en el pin
+  activa el **doble pin**: el panel se queda abierto y flotante (sin pegarse al
+  borde ni encogerse al apartar el ratón) y se recuerda al reiniciar. Un tercer
+  clic lo desactiva. El doble pin se marca con dos puntos junto al icono.
 - **Modos del notch** (Ajustes → Modo del notch):
   - **Navegador**: notch normal en todas partes; línea fina *click-through* solo
     sobre navegadores.
@@ -38,7 +72,7 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   La línea entera toma el color del estado de los agentes (ámbar/azul/verde/gris).
 
 Lo específico de la versión original (horarios de rezo, Ramadán, agenda de
-reuniones, pomodoro y monitor del sistema) queda fuera de la interfaz.
+reuniones y pomodoro) queda fuera de la interfaz.
 
 ## Compilar
 
@@ -59,6 +93,8 @@ El icono de la app está en `assets/notch.ico`; se puede regenerar con
 - Arranca `RAMeSiAsNotch.exe`. El icono vive en la bandeja del sistema.
 - Pasa el ratón por el notch (o haz clic, según Ajustes) para abrir el panel.
 - Clic en un agente de la pestaña **Agentes** para saltar a su terminal en Herdr.
+- Para ver FPS, abre **Monitoring** con un juego en primer plano (o a pantalla
+  completa). La isla no roba el foco, así que el juego sigue siendo la app activa.
 - Ajustes y datos: `%APPDATA%\RAMeSiAsNotch\settings.ini`.
 - Herdr se detecta en `%LOCALAPPDATA%\Programs\herdr-core\hc.exe`; si no está,
   el resto del notch sigue funcionando.

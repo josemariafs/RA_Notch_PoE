@@ -75,9 +75,21 @@ namespace Gili
             Native.RECT r;
             if (Native.GetWindowRect(h, out r) && r.Right > r.Left && r.Bottom > r.Top)
             {
-                float half = 240 * scale;
-                int left = (int)(monitorPx.Left + monitorPx.Width / 2 - half);
-                int right = (int)(monitorPx.Left + monitorPx.Width / 2 + half);
+                // Follow the island: a notch anchored at the left/right must hide only when the
+                // browser actually covers that side, not when it merely covers the screen centre.
+                var island = IslandScreenRect();
+                int left, right;
+                if (island.IsEmpty)
+                {
+                    float half = 240 * scale;
+                    left = (int)(monitorPx.Left + monitorPx.Width / 2 - half);
+                    right = (int)(monitorPx.Left + monitorPx.Width / 2 + half);
+                }
+                else
+                {
+                    left = island.Left;
+                    right = island.Right;
+                }
                 bool covers = r.Left <= left && r.Right >= right && r.Top <= monitorPx.Top + 1;
                 if (covers)
                 {

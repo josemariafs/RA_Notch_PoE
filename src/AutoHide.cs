@@ -6,13 +6,13 @@ namespace Gili
 {
     /// <summary>
     /// "Sembunyi otomatis": the island collapses into a thin click-through line so it never covers browser
-    /// tabs. Holding the pointer against the top edge (near the centre) for a moment brings it back.
+    /// tabs. Holding the pointer against the top edge (near the island) for a moment brings it back.
     /// </summary>
     partial class IslandForm
     {
         readonly WinTimer edgeTimer = new WinTimer { Interval = 80 };
         bool revealed, clickThrough;
-        DateTime dwellStartUtc = DateTime.MinValue, lastNearUtc, revealedAtUtc;
+        DateTime dwellStartUtc = DateTime.MinValue, lastNearUtc, revealedAtUtc, repositionUntil = DateTime.MinValue;
         float dwellProgress;
         int windowLeftPx;
 
@@ -39,9 +39,11 @@ namespace Gili
             Native.POINT pt;
             if (!Native.GetCursorPos(out pt)) return;
             var now = DateTime.UtcNow;
-            int centerX = monitorPx.Left + monitorPx.Width / 2;
+            var island = IslandScreenRect();
+            int centerX = island.IsEmpty ? monitorPx.Left + monitorPx.Width / 2 : island.Left + island.Width / 2;
+            int reach = Math.Max((int)(240 * scale), island.Width / 2 + (int)(80 * scale));
             bool inZone = pt.Y <= monitorPx.Top + 1 && pt.X >= monitorPx.Left && pt.X < monitorPx.Right &&
-                          Math.Abs(pt.X - centerX) <= (int)(240 * scale);
+                          Math.Abs(pt.X - centerX) <= reach;
 
             if (!revealed)
             {

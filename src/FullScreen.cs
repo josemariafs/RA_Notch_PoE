@@ -10,7 +10,7 @@ namespace Gili
     /// </summary>
     partial class IslandForm
     {
-        static readonly int[] FullScreenPages = { 0, WeatherPage, ShelfPage, NotifPage, ClipboardPage, AgentsPage, SettingsPage };
+        static readonly int[] FullScreenPages = { 0, WeatherPage, ShelfPage, NotifPage, ClipboardPage, AgentsPage, SystemPage, AssistantPage, SettingsPage };
         const float CardW = 440f, CardGap = 14f;
 
         void DrawFullScreen(float w, float h, DateTime now)
@@ -78,7 +78,7 @@ namespace Gili
             bool hot = Hover("fullCloseBtn");
             paint.FillCircle(close.X + 17, close.Y + 17, 17, hot ? Theme.FillHover : Theme.Fill);
             paint.TextCenter("×", Theme.Semi(19f), Theme.Text, close.X + 17, close.Y + 17);
-            AddHit(close, "fullCloseBtn", delegate { expanded = false; Kick(); });
+            AddHit(close, "fullCloseBtn", delegate { expanded = false; StopVoiceSession(); Kick(); });
         }
 
         void LayoutFullScreen(int cols, out float outW, out float outH)

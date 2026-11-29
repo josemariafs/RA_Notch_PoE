@@ -46,6 +46,9 @@ namespace Gili
                     if (AutoHide) Reveal(); // keep it on screen while the user is still in here
                     UpdateEdgeWatch();
                     break;
+                case "position":
+                    repositionUntil = DateTime.UtcNow.AddSeconds(1.5);
+                    break;
                 case "lyrics":
                     lyrics = null;
                     SyncLyricsTrack();
@@ -114,6 +117,13 @@ namespace Gili
             SettingLabel("Forma", labelX, y, true);
             Segmented("shape", controlX, y, new[] { "Flotante", "Notch", "Minimal" }, Minimal ? 2 : Notch ? 1 : 0, true,
                       i => SetSetting("shape", i == 2 ? "minimal" : i == 1 ? "notch" : "float"));
+
+            y += 38;
+            SettingLabel("Posición", labelX, y, true);
+            string position = settings.Get("position", "center");
+            int positionIndex = position == "left" ? 0 : position == "right" ? 2 : 1;
+            Segmented("position", controlX, y, new[] { "Izquierda", "Centro", "Derecha" }, positionIndex, true,
+                      i => SetSetting("position", i == 0 ? "left" : i == 2 ? "right" : "center"));
 
             y += 38;
             SettingLabel("Tamaño", labelX, y, true);

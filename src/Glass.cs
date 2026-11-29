@@ -116,7 +116,10 @@ namespace Gili
                 // of the pixels the expanded panel does. A view change triggers an immediate re-capture.
                 int margin = (int)(48 * scale);
                 int w = Math.Max(lastWindowPx.Width, (int)(120 * scale)) + margin * 2, h = Math.Max(lastWindowPx.Height, (int)(60 * scale)) + margin;
-                var rect = new Rectangle(monitorPx.Left + monitorPx.Width / 2 - w / 2, monitorPx.Top, w, h);
+                // Follow the island when it is anchored left or right; fall back to the centre before the first frame.
+                int centerX = lastWindowPx.IsEmpty ? monitorPx.Left + monitorPx.Width / 2 : lastWindowPx.Left + lastWindowPx.Width / 2;
+                int left = Math.Max(monitorPx.Left, Math.Min(centerX - w / 2, monitorPx.Right - w));
+                var rect = new Rectangle(left, monitorPx.Top, w, h);
                 Bitmap blur, soft;
                 using (var full = new Bitmap(w, h, PixelFormat.Format32bppRgb))
                 {

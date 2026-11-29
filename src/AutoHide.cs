@@ -66,7 +66,7 @@ namespace Gili
             // Revealed: slide away again once the pointer has left the island for a moment.
             var r = IslandScreenRect();
             r.Inflate((int)(24 * scale), (int)(24 * scale));
-            bool near = pointerInside || expanded || toast != null || demoActive || inZone || r.Contains(pt.X, pt.Y);
+            bool near = notchDragPending || notchDragging || pointerInside || expanded || toast != null || demoActive || inZone || r.Contains(pt.X, pt.Y);
             if (near) lastNearUtc = now;
             else if ((now - lastNearUtc).TotalMilliseconds > 1200 && (now - revealedAtUtc).TotalMilliseconds > 1500)
             {

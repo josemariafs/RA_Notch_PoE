@@ -10,13 +10,13 @@ namespace Gili
     /// </summary>
     partial class IslandForm
     {
-        static readonly int[] FullScreenPages = { 0, WeatherPage, ShelfPage, NotifPage, ClipboardPage, AgentsPage, SystemPage, AssistantPage, SettingsPage };
         const float CardW = 440f, CardGap = 14f;
 
         void DrawFullScreen(float w, float h, DateTime now)
         {
             // Keep the backdrop clickable so clicks do not fall through, but do not close on it.
             AddHit(new RectangleF(0, 0, w, h), "fullBackdrop", delegate { });
+            var pages = IslandTabs();
 
             const float padL = 30, padR = 30, padT = 86, padB = 30;
             var area = new RectangleF(padL, padT, Math.Max(120f, w - padL - padR), Math.Max(120f, h - padT - padB));
@@ -27,7 +27,7 @@ namespace Gili
             for (int n = 2; n <= 4; n++)
             {
                 float nw, nh;
-                LayoutFullScreen(n, out nw, out nh);
+                LayoutFullScreen(pages, n, out nw, out nh);
                 float f = Math.Min(area.Width / nw, area.Height / nh);
                 f = Math.Min(f, 1.55f);
                 if (f > fit) { fit = f; cols = n; compW = nw; compH = nh; }
@@ -40,7 +40,7 @@ namespace Gili
             float y0 = area.Y + (area.Height - compH * fit) / 2f;
             var colH = new float[cols];
 
-            foreach (int pg in FullScreenPages)
+            foreach (int pg in pages)
             {
                 int c = 0;
                 for (int i = 1; i < cols; i++) if (colH[i] < colH[c]) c = i;
@@ -81,10 +81,10 @@ namespace Gili
             AddHit(close, "fullCloseBtn", delegate { expanded = false; StopVoiceSession(); Kick(); });
         }
 
-        void LayoutFullScreen(int cols, out float outW, out float outH)
+        void LayoutFullScreen(int[] pages, int cols, out float outW, out float outH)
         {
             var heights = new float[cols];
-            foreach (int pg in FullScreenPages)
+            foreach (int pg in pages)
             {
                 int c = 0;
                 for (int i = 1; i < cols; i++) if (heights[i] < heights[c]) c = i;

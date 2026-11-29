@@ -43,21 +43,108 @@ namespace Gili
             public List<string> ExDateParams = new List<string>();
         }
 
+        /// <summary>One STANDARD / DAYLIGHT block of a VTIMEZONE, with its yearly transition rule.</summary>
+        class ZoneRule
+        {
+            public int OffsetTo, OffsetFrom;
+            public DateTime Start;
+            public string RRule = "";
+
+            public DateTime? Transition(int year)
+            {
+                if (RRule.Length == 0) return Start.Year == year ? Start : (DateTime?)null;
+                var p = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var part in RRule.Split(';'))
+                {
+                    int eq = part.IndexOf('=');
+                    if (eq > 0) p[part.Substring(0, eq)] = part.Substring(eq + 1);
+                }
+                string freq;
+                if (!p.TryGetValue("FREQ", out freq) || !freq.Equals("YEARLY", StringComparison.OrdinalIgnoreCase))
+                    return Start.Year == year ? Start : (DateTime?)null;
+
+                int month = Start.Month;
+                string byMonth;
+                if (p.TryGetValue("BYMONTH", out byMonth)) int.TryParse(byMonth.Split(',')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out month);
+                if (month < 1 || month > 12) month = Start.Month;
+
+                int day = Start.Day;
+                string byMonthDay;
+                if (p.TryGetValue("BYMONTHDAY", out byMonthDay))
+                    int.TryParse(byMonthDay.Split(',')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out day);
+                else
+                {
+                    string byDay;
+                    if (p.TryGetValue("BYDAY", out byDay))
+                    {
+                        var m = Regex.Match(byDay.Split(',')[0].Trim(), @"^([+-]?\d+)?(MO|TU|WE|TH|FR|SA|SU)$");
+                        DayOfWeek w;
+                        if (m.Success && TryWeekday(m.Groups[2].Value, out w))
+                        {
+                            int n = m.Groups[1].Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 1;
+                            var d = NthWeekday(new DateTime(year, month, 1), w, n);
+                            if (d.HasValue) day = d.Value.Day;
+                        }
+                    }
+                }
+                int dim = DateTime.DaysInMonth(year, month);
+                if (day < 1) day = dim + day + 1;
+                day = Math.Min(Math.Max(1, day), dim);
+                var when = new DateTime(year, month, day, Start.Hour, Start.Minute, Start.Second);
+                string untilText;
+                if (p.TryGetValue("UNTIL", out untilText))
+                {
+                    var until = ParseZoneStart(untilText);
+                    if (until != DateTime.MinValue && when > until) return null;
+                }
+                return when;
+            }
+        }
+
+        /// <summary>A VTIMEZONE: resolves the UTC offset that applies on a given local date (DST aware).</summary>
+        class Zone
+        {
+            public string Id = "";
+            public List<ZoneRule> Rules = new List<ZoneRule>();
+
+            public int OffsetAt(DateTime local)
+            {
+                var best = DateTime.MinValue;
+                int offset = Rules.Count > 0 ? Rules[0].OffsetFrom : 0;
+                for (int year = local.Year - 1; year <= local.Year; year++)
+                    foreach (var r in Rules)
+                    {
+                        var t = r.Transition(year);
+                        if (t.HasValue && t.Value <= local && t.Value > best) { best = t.Value; offset = r.OffsetTo; }
+                    }
+                return offset;
+            }
+        }
+
         public static List<CalEvent> Parse(string text, DateTime fromLocal, DateTime toLocal)
         {
             var lines = Unfold(text);
-            var tzOffsets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var tzZones = new Dictionary<string, Zone>(StringComparer.OrdinalIgnoreCase);
             var raws = new List<Raw>();
             Raw cur = null;
-            string tzid = null;
-            bool inStandard = false;
+            Zone zone = null;
+            ZoneRule rule = null;
             foreach (var line in lines)
             {
                 if (line == "BEGIN:VEVENT") { cur = new Raw(); continue; }
                 if (line == "END:VEVENT") { if (cur != null) raws.Add(cur); cur = null; continue; }
-                if (line == "BEGIN:VTIMEZONE") { tzid = null; continue; }
-                if (line == "BEGIN:STANDARD") { inStandard = true; continue; }
-                if (line == "END:STANDARD") { inStandard = false; continue; }
+                if (line == "BEGIN:VTIMEZONE") { zone = new Zone(); rule = null; continue; }
+                if (line == "END:VTIMEZONE")
+                {
+                    if (zone != null && zone.Id.Length > 0) tzZones[zone.Id] = zone;
+                    zone = null; rule = null; continue;
+                }
+                if (line == "BEGIN:STANDARD" || line == "BEGIN:DAYLIGHT") { rule = new ZoneRule(); continue; }
+                if (line == "END:STANDARD" || line == "END:DAYLIGHT")
+                {
+                    if (zone != null && rule != null) zone.Rules.Add(rule);
+                    rule = null; continue;
+                }
                 int colon = line.IndexOf(':');
                 if (colon <= 0) continue;
                 string head = line.Substring(0, colon), value = line.Substring(colon + 1);
@@ -67,8 +154,15 @@ namespace Gili
                 name = name.ToUpperInvariant();
                 if (cur == null)
                 {
-                    if (name == "TZID") tzid = value.Trim();
-                    else if (inStandard && name == "TZOFFSETTO" && tzid != null) tzOffsets[tzid] = ParseOffset(value);
+                    if (zone == null) continue;
+                    if (rule != null)
+                    {
+                        if (name == "TZOFFSETTO") rule.OffsetTo = ParseOffset(value);
+                        else if (name == "TZOFFSETFROM") rule.OffsetFrom = ParseOffset(value);
+                        else if (name == "DTSTART") rule.Start = ParseZoneStart(value);
+                        else if (name == "RRULE") rule.RRule = value.Trim();
+                    }
+                    else if (name == "TZID") zone.Id = value.Trim();
                     continue;
                 }
                 if (name == "EXDATE") { foreach (var v in value.Split(',')) { cur.ExDates.Add(v); cur.ExDateParams.Add(prms); } continue; }
@@ -80,7 +174,7 @@ namespace Gili
             foreach (var r in raws)
                 if (r.Props.ContainsKey("RECURRENCE-ID"))
                 {
-                    bool d; DateTime rid = ParseDate(r.Props["RECURRENCE-ID"], r.Params["RECURRENCE-ID"], tzOffsets, out d);
+                    bool d; DateTime rid = ParseDate(r.Props["RECURRENCE-ID"], r.Params["RECURRENCE-ID"], tzZones, out d);
                     overrides.Add(Get(r, "UID") + "|" + rid.ToString("yyyyMMddHHmm"));
                 }
 
@@ -90,10 +184,10 @@ namespace Gili
                 if (!r.Props.ContainsKey("DTSTART")) continue;
                 if (Get(r, "STATUS").Equals("CANCELLED", StringComparison.OrdinalIgnoreCase)) continue;
                 bool allDay;
-                DateTime start = ParseDate(r.Props["DTSTART"], r.Params["DTSTART"], tzOffsets, out allDay);
+                DateTime start = ParseDate(r.Props["DTSTART"], r.Params["DTSTART"], tzZones, out allDay);
                 DateTime end;
                 bool endAllDay;
-                if (r.Props.ContainsKey("DTEND")) end = ParseDate(r.Props["DTEND"], r.Params["DTEND"], tzOffsets, out endAllDay);
+                if (r.Props.ContainsKey("DTEND")) end = ParseDate(r.Props["DTEND"], r.Params["DTEND"], tzZones, out endAllDay);
                 else if (r.Props.ContainsKey("DURATION")) end = start + ParseDuration(r.Props["DURATION"]);
                 else end = allDay ? start.AddDays(1) : start.AddHours(1);
                 if (end <= start) end = start.AddMinutes(allDay ? 1440 : 30);
@@ -112,17 +206,17 @@ namespace Gili
                     var m = MeetingLink.Match(Unescape(Get(r, field)));
                     if (m.Success) { template.Link = m.Value.TrimEnd('.', ',', ')'); break; }
                 }
-                if (template.Title.Length == 0) template.Title = "(Tanpa judul)";
+                if (template.Title.Length == 0) template.Title = "(Sin título)";
 
                 var excluded = new HashSet<string>();
                 for (int i = 0; i < r.ExDates.Count; i++)
                 {
-                    bool d; excluded.Add(ParseDate(r.ExDates[i], r.ExDateParams[i], tzOffsets, out d).ToString("yyyyMMddHHmm"));
+                    bool d; excluded.Add(ParseDate(r.ExDates[i], r.ExDateParams[i], tzZones, out d).ToString("yyyyMMddHHmm"));
                 }
 
                 bool isOverride = r.Props.ContainsKey("RECURRENCE-ID");
                 IEnumerable<DateTime> starts = !isOverride && r.Props.ContainsKey("RRULE")
-                    ? Expand(start, r.Props["RRULE"], tzOffsets, toLocal)
+                    ? Expand(start, r.Props["RRULE"], tzZones, toLocal)
                     : new[] { start };
                 foreach (var s in starts)
                 {
@@ -142,7 +236,7 @@ namespace Gili
             return result;
         }
 
-        static IEnumerable<DateTime> Expand(DateTime start, string rule, Dictionary<string, int> tz, DateTime until)
+        static IEnumerable<DateTime> Expand(DateTime start, string rule, Dictionary<string, Zone> tz, DateTime until)
         {
             var p = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var part in rule.Split(';'))
@@ -323,8 +417,17 @@ namespace Gili
             return new TimeSpan(n(1) * 7 + n(2), n(3), n(4), n(5));
         }
 
+        /// <summary>Reads a VTIMEZONE DTSTART: a local wall-clock date, without any offset.</summary>
+        static DateTime ParseZoneStart(string value)
+        {
+            value = value.Trim().TrimEnd('Z');
+            if (value.Length == 8) return DateTime.ParseExact(value, "yyyyMMdd", CultureInfo.InvariantCulture);
+            if (value.Length >= 15) return DateTime.ParseExact(value.Substring(0, 15), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
+            return DateTime.MinValue;
+        }
+
         /// <summary>Converts an iCal date / date-time to local time. <paramref name="allDay"/> is set for VALUE=DATE.</summary>
-        static DateTime ParseDate(string value, string prms, Dictionary<string, int> tz, out bool allDay)
+        static DateTime ParseDate(string value, string prms, Dictionary<string, Zone> tz, out bool allDay)
         {
             value = value.Trim();
             allDay = value.Length == 8;
@@ -336,13 +439,16 @@ namespace Gili
             var m = Regex.Match(prms ?? "", @"TZID=""?([^;:""]+)""?", RegexOptions.IgnoreCase);
             if (!m.Success) return dt; // floating time: already local
             string id = m.Groups[1].Value;
+            Zone zone;
+            if (tz.TryGetValue(id, out zone))
+                return DateTime.SpecifyKind(dt.AddMinutes(-zone.OffsetAt(dt)), DateTimeKind.Utc).ToLocalTime();
             int offset;
-            if (tz.TryGetValue(id, out offset) || KnownOffsets.TryGetValue(id, out offset))
+            if (KnownOffsets.TryGetValue(id, out offset))
                 return DateTime.SpecifyKind(dt.AddMinutes(-offset), DateTimeKind.Utc).ToLocalTime();
             try
             {
-                var zone = TimeZoneInfo.FindSystemTimeZoneById(id);
-                return TimeZoneInfo.ConvertTime(dt, zone, TimeZoneInfo.Local);
+                var system = TimeZoneInfo.FindSystemTimeZoneById(id);
+                return TimeZoneInfo.ConvertTime(dt, system, TimeZoneInfo.Local);
             }
             catch { return dt; }
         }

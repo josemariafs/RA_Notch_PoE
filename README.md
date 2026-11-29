@@ -42,6 +42,10 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   dicta en vez de enviar. Todo el audio se procesa en el equipo. No ejecuta
   herramientas ni modifica archivos.
 - **Tiempo**: Open-Meteo (global, sin clave), con hora a hora.
+- **Agenda**: tus eventos de **Google Calendar** en modo **solo lectura**, con
+  vista de la semana, cuenta atrás en la isla y aviso antes de empezar (con
+  botón **Entrar** si el evento trae enlace de Meet, Zoom o Teams). Se conecta
+  pegando la dirección iCal secreta del calendario; no crea ni modifica nada.
 - **Estantería**: arrastra archivos y recógelos luego.
 - **Notificaciones**: mensajes de WhatsApp, Telegram, Teams, correo, etc.
   Los chats web del navegador (WhatsApp/Telegram en Opera, Chrome…) se detectan
@@ -50,7 +54,10 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 - **Portapapeles**: historial de texto, imágenes y archivos.
 - **Ajustes** en español: tema, forma, **posición del notch (izquierda, centro o
   derecha)**, tamaño, **tipografía (Segoe UI Variable, Inter o Titillium Web)**,
-  visualizador, letra, autoinicio, agentes, notificaciones y más.
+  visualizador, letra, autoinicio, agentes, notificaciones y más. Al desactivar
+  Tiempo, Agenda, Estantería, Portapapeles, Agentes o Avisos desaparecen
+  también su pestaña y su tarjeta de **Todo**. El autoinicio se guarda en `settings.ini` y
+  se vuelve a crear si una limpieza externa borra la entrada de Windows.
 - **Pinear pestañas**: el icono de pin del panel fija la pestaña actual; con una
   pestaña fijada, la isla colapsada muestra su resumen (música, tiempo,
   estantería, notificaciones, portapapeles, agentes, Monitoring o el Asistente)
@@ -71,8 +78,8 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   - **Reducido**: línea fina siempre hasta apoyar el ratón en el borde superior.
   La línea entera toma el color del estado de los agentes (ámbar/azul/verde/gris).
 
-Lo específico de la versión original (horarios de rezo, Ramadán, agenda de
-reuniones y pomodoro) queda fuera de la interfaz.
+Lo específico de la versión original (horarios de rezo, Ramadán y pomodoro)
+queda fuera de la interfaz.
 
 ## Compilar
 
@@ -92,9 +99,15 @@ El icono de la app está en `assets/notch.ico`; se puede regenerar con
 
 - Arranca `RAMeSiAsNotch.exe`. El icono vive en la bandeja del sistema.
 - Pasa el ratón por el notch (o haz clic, según Ajustes) para abrir el panel.
+- Con el notch colapsado, **arrástralo** para moverlo a otro monitor: al soltarlo
+  se coloca en la posición permitida más cercana (izquierda, centro o derecha)
+  del monitor donde esté el cursor, y se guarda para el próximo inicio.
 - Clic en un agente de la pestaña **Agentes** para saltar a su terminal en Herdr.
 - Para ver FPS, abre **Monitoring** con un juego en primer plano (o a pantalla
   completa). La isla no roba el foco, así que el juego sigue siendo la app activa.
+- **Agenda**: en Google Calendar abre *Ajustes › Integrar el calendario* y copia
+  la **dirección iCal secreta**; después pulsa el pie de la pestaña Agenda. La
+  conexión es solo de lectura y se puede quitar con **Quitar**.
 - Ajustes y datos: `%APPDATA%\RAMeSiAsNotch\settings.ini`.
 - Herdr se detecta en `%LOCALAPPDATA%\Programs\herdr-core\hc.exe`; si no está,
   el resto del notch sigue funcionando.

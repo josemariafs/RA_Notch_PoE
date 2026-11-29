@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
@@ -329,25 +330,62 @@ namespace Gili
 
         // ---- expanded -----------------------------------------------------------------------
 
-        static readonly int[] IslandTabs = { 0, WeatherPage, ShelfPage, NotifPage, ClipboardPage, AgentsPage, SystemPage, AssistantPage, SettingsPage };
+        static readonly int[] AllIslandTabs = { 0, WeatherPage, AgendaPage, ShelfPage, NotifPage, ClipboardPage, AgentsPage, SystemPage, AssistantPage, SettingsPage };
         const char RobotIcon = '\uE99A';
-        static readonly char[] IslandTabIcons = { Theme.IconMusic, Theme.IconSun, Theme.IconFolder, Theme.IconBell, Theme.IconPaste, RobotIcon, Theme.IconSystem, Theme.IconChat, Theme.IconSettings };
+        const float TabStep = 31f;
+
+        /// <summary>Whether a tab/block is enabled. Its settings toggle also hides it from the home grid.</summary>
+        bool PageEnabled(int id)
+        {
+            if (id == WeatherPage) return WeatherEnabled;
+            if (id == AgendaPage) return AgendaEnabled;
+            if (id == ShelfPage) return ShelfEnabled;
+            if (id == NotifPage) return NotifEnabled;
+            if (id == ClipboardPage) return ClipboardEnabled;
+            if (id == AgentsPage) return HerdrEnabled;
+            return true;
+        }
+
+        int[] IslandTabs()
+        {
+            var list = new List<int>();
+            foreach (int id in AllIslandTabs) if (PageEnabled(id)) list.Add(id);
+            return list.ToArray();
+        }
+
+        static char IconForPage(int id)
+        {
+            switch (id)
+            {
+                case 0: return Theme.IconMusic;
+                case WeatherPage: return Theme.IconSun;
+                case AgendaPage: return Theme.IconCalendar;
+                case ShelfPage: return Theme.IconFolder;
+                case NotifPage: return Theme.IconBell;
+                case ClipboardPage: return Theme.IconPaste;
+                case AgentsPage: return RobotIcon;
+                case SystemPage: return Theme.IconSystem;
+                case AssistantPage: return Theme.IconChat;
+                default: return Theme.IconSettings;
+            }
+        }
 
         void DrawExpanded(float w, float h, DateTime now)
         {
             if (FullScreenSize) { DrawFullScreen(w, h, now); return; }
 
-            paint.FillRound(new RectangleF(14 + pageSpring.Value * 34, 12, 30, 26), 13, Theme.FillHover);
-            for (int i = 0; i < IslandTabs.Length; i++)
+            var tabs = IslandTabs();
+            paint.FillRound(new RectangleF(14 + pageSpring.Value * TabStep, 12, 30, 26), 13, Theme.FillHover);
+            for (int i = 0; i < tabs.Length; i++)
             {
                 int k = i;
-                var r = new RectangleF(14 + i * 34, 12, 30, 26);
-                bool on = IslandTabs[i] == page;
+                var r = new RectangleF(14 + i * TabStep, 12, 30, 26);
+                bool on = tabs[i] == page;
                 if (Hover("tab" + i) && !on) paint.FillRound(r, 13, Theme.Fill);
-                paint.Icon(IslandTabIcons[i], 14, on ? Theme.Text : Theme.Sub, r.X + 15, r.Y + 13);
-                if (IslandTabs[i] == NotifPage && unreadNotifs > 0) paint.FillCircle(r.X + 22, r.Y + 6, 3.5f, Theme.Green);
-                if (IslandTabs[i] == AgentsPage && HasBlockedAgent()) paint.FillCircle(r.X + 22, r.Y + 6, 3.5f, Theme.Orange);
-                AddHit(r, "tab" + i, delegate { SetPage(IslandTabs[k]); });
+                paint.Icon(IconForPage(tabs[i]), 14, on ? Theme.Text : Theme.Sub, r.X + 15, r.Y + 13);
+                if (tabs[i] == NotifPage && unreadNotifs > 0) paint.FillCircle(r.X + 22, r.Y + 6, 3.5f, Theme.Green);
+                if (tabs[i] == AgentsPage && HasBlockedAgent()) paint.FillCircle(r.X + 22, r.Y + 6, 3.5f, Theme.Orange);
+                AddHit(r, "tab" + i, delegate { SetPage(tabs[k]); });
             }
 
             if (page != SettingsPage)
@@ -391,7 +429,7 @@ namespace Gili
 
             float baseAlpha = paint.Alpha;
             bool baseCollect = collectHits;
-            for (int i = 0; i < IslandTabs.Length; i++)
+            for (int i = 0; i < tabs.Length; i++)
             {
                 float d = i - pageSpring.Value;
                 if (Math.Abs(d) >= 0.999f) continue;
@@ -400,7 +438,7 @@ namespace Gili
                 // Steep cross-fade: the old page is mostly gone before the new one shows, so they never muddle together.
                 paint.Alpha = baseAlpha * Ease.InOut(Ease.Clamp01(1 - Math.Abs(d) * 1.8f));
                 collectHits = baseCollect && Math.Abs(d) < 0.05f;
-                DrawPage(IslandTabs[i], w, h, now);
+                DrawPage(tabs[i], w, h, now);
                 g.Restore(state);
             }
             paint.Alpha = baseAlpha;
@@ -411,6 +449,7 @@ namespace Gili
         {
             if (id == 0) DrawMediaPage(w, h, now);
             else if (id == WeatherPage) DrawWeatherPage(w, h);
+            else if (id == AgendaPage) DrawAgendaPage(w, h);
             else if (id == ShelfPage) DrawShelfPage(w, h);
             else if (id == NotifPage) DrawNotifPage(w, h);
             else if (id == ClipboardPage) DrawClipboardPage(w, h);

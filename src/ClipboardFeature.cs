@@ -88,6 +88,7 @@ namespace Gili
 
         void ReadClipboard()
         {
+            if (!ClipboardEnabled) return;
             if (ignoreNextClip) { ignoreNextClip = false; return; }
             IDataObject data = null;
             for (int attempt = 0; attempt < 3 && data == null; attempt++)

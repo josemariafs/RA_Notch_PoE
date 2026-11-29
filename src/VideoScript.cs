@@ -121,9 +121,9 @@ namespace Gili
                 Step(1900, Cue("Jadwal rapat", "pengingat + tombol Gabung Meet / Zoom", delegate
                 {
                     var now = DateTime.Now;
-                    meetings.Add(new Meeting { Id = "video1", Title = "Standup tim", Start = now.AddMinutes(4), DurationMin = 15, Link = "https://meet.google.com/abc-defg-hij" });
-                    meetings.Add(new Meeting { Id = "video2", Title = "Review laporan armada", Start = today.AddHours(16), DurationMin = 30, Repeat = "weekdays" });
-                    meetings.Add(new Meeting { Id = "video3", Title = "Demo ke klien", Start = today.AddDays(1).AddHours(10), DurationMin = 60, Link = "https://zoom.us/j/1" });
+                    icalEvents.Add(new CalEvent { Uid = "video1", Title = "Standup tim", Start = now.AddMinutes(4), End = now.AddMinutes(19), Link = "https://meet.google.com/abc-defg-hij" });
+                    icalEvents.Add(new CalEvent { Uid = "video2", Title = "Review laporan armada", Start = today.AddHours(16), End = today.AddHours(16).AddMinutes(30) });
+                    icalEvents.Add(new CalEvent { Uid = "video3", Title = "Demo ke klien", Start = today.AddDays(1).AddHours(10), End = today.AddDays(1).AddHours(11), Link = "https://zoom.us/j/1" });
                     RefreshAgenda();
                     SetPage(AgendaPage);
                 })),
@@ -180,7 +180,7 @@ namespace Gili
                 {
                     DumpCue("end", "");
                     if (demoStartedTimer) { pomo.Reset(); demoStartedTimer = false; SavePomo(); }
-                    meetings.RemoveAll(m => m.Id.StartsWith("video"));
+                    icalEvents.RemoveAll(e => e.Uid.StartsWith("video"));
                     RefreshAgenda();
                     demoActive = videoRecording = false;
                     mediaInfo = MediaInfo.None; lyrics = null;

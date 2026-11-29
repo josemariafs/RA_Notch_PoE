@@ -14,13 +14,13 @@ namespace Gili
             {
                 int p;
                 if (!int.TryParse(settings.Get("pin", ""), out p)) return -1;
-                return IsPinnable(p) ? p : -1;
+                return IsPinnable(p) && PageEnabled(p) ? p : -1;
             }
         }
 
         static bool IsPinnable(int page)
         {
-            return page == 0 || page == WeatherPage || page == ShelfPage || page == NotifPage ||
+            return page == 0 || page == WeatherPage || page == AgendaPage || page == ShelfPage || page == NotifPage ||
                    page == ClipboardPage || page == AgentsPage || page == SystemPage || page == AssistantPage;
         }
 
@@ -66,9 +66,11 @@ namespace Gili
         {
             int p = PinnedPage;
             if (p < 0) return;
+            var tabs = IslandTabs();
+            int idx = Array.IndexOf(tabs, p);
+            if (idx < 0) return;
             expanded = true;
             page = p;
-            int idx = Math.Max(0, Array.IndexOf(IslandTabs, p));
             pageSpring.Snap(idx);
             if (p == SystemPage) ResumeStats();
             Kick();
@@ -101,6 +103,17 @@ namespace Gili
                 if (wx == null) { title = "Sin datos"; detail = city.Length > 0 ? city : "Clima"; return; }
                 title = Math.Round(wx.TempC) + "° · " + wx.Desc;
                 detail = city.Length > 0 ? city : (weather != null ? weather.Place : "Clima");
+            }
+            else if (p == AgendaPage)
+            {
+                icon = Theme.IconCalendar;
+                accent = MeetColor;
+                var e = OngoingOrNext();
+                if (e == null) { title = "Sin eventos"; detail = "Agenda"; return; }
+                title = e.Title;
+                if (e.AllDay) detail = DayLabel(e.Start) + " · todo el día";
+                else if (e.Start <= DateTime.Now) detail = "Ahora · hasta " + MeetTime(e.End);
+                else detail = DayLabel(e.Start) + " · " + MeetTime(e.Start);
             }
             else if (p == ShelfPage)
             {

@@ -87,6 +87,8 @@ namespace Gili
         int page, bubblePage = 1;
         PointF mouseDip = new PointF(-100, -100);
         string hoverId, pressedId;
+        bool notchDragPending, notchDragging, notchButtonDown;
+        Point notchDragStart;
         readonly List<Hit> hits = new List<Hit>();
         RectangleF shellRect, bubbleRect;
 
@@ -99,6 +101,7 @@ namespace Gili
         Color bgColor;
         View current = View.Idle, previous = View.Idle;
         DateTime switchedUtc = DateTime.UtcNow, lastFrameUtc = DateTime.UtcNow;
+        DateTime nextAutoStartCheckUtc = DateTime.MinValue;
         readonly float[] bands = new float[Spectrum.Bands];
         string lastMinute = "";
 
@@ -138,7 +141,7 @@ namespace Gili
             pomo.Load(settings);
             edgeTimer.Tick += delegate { EdgeTick(); };
             glassTimer.Tick += delegate { GlassTick(); };
-            AllowDrop = true;
+            AllowDrop = ShelfEnabled;
             LoadShelf();
 
             frameTimer.Interval = 15;
@@ -150,12 +153,14 @@ namespace Gili
             hoverTimer.Tick += delegate
             {
                 hoverTimer.Stop();
+                if (notchDragPending || notchDragging) return;
                 if (pointerInside && !expanded && CanExpand() && settings.Get("open", "hover") == "hover") Expand(PointerPage());
             };
             leaveTimer.Interval = 320;
             leaveTimer.Tick += delegate
             {
                 leaveTimer.Stop();
+                if (notchDragPending || notchDragging) return;
                 // FullScreen is sticky: leaving the monitor or focusing another app must not close it.
                 if (FullScreenSize && expanded) return;
                 // Double pin: the panel was explicitly asked to stay open.
@@ -224,6 +229,7 @@ namespace Gili
         {
             base.OnLoad(e);
             BuildTray();
+            SyncAutoStart();
 
             media.Changed += m => Post(() => OnMedia(m));
             audio.VolumeChanged += (level, mute, initial) => Post(() => OnVolume(level, mute, initial));
@@ -248,6 +254,8 @@ namespace Gili
             if (PinnedPage == SystemPage) ResumeStats();
             UpdateGlass();
             MaybeRefreshWeather();
+            MaybeRefreshIcal();
+            RefreshAgenda();
             var t = ShowToast(View.Info, 2.6, 1, false, true);
             t.Glyph = hour >= 6 && hour < 18 ? Theme.IconSun : Theme.IconMoon;
             t.Color = hour >= 6 && hour < 18 ? Theme.Orange : Theme.Prayer;
@@ -296,6 +304,7 @@ namespace Gili
                     string p = (Environment.GetEnvironmentVariable("NOTCH_PAGE") ?? "").ToLowerInvariant();
                     int id = p == "agents" || p == "agentes" ? AgentsPage
                            : p == "weather" || p == "clima" ? WeatherPage
+                           : p == "agenda" || p == "calendar" || p == "calendario" ? AgendaPage
                            : p == "settings" || p == "ajustes" ? SettingsPage
                            : p == "monitoring" || p == "monitor" ? SystemPage
                            : p == "assistant" || p == "asistente" || p == "ia" ? AssistantPage
@@ -516,6 +525,7 @@ namespace Gili
             // A pinned tab is an explicit choice: it keeps its summary on screen even when
             // something is playing. Without a pin, the media mini-player keeps its priority.
             if (PinnedPage >= 0) return View.Pinned;
+            if (SoonMeeting() != null) return View.MeetingSoon;
             if (MediaVisible()) return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
             return View.Idle;
         }
@@ -914,7 +924,7 @@ namespace Gili
 
         int DefaultPage()
         {
-            if (HasBlockedAgent()) return AgentsPage;
+            if (HerdrEnabled && HasBlockedAgent()) return AgentsPage;
             if (unreadNotifs > 0 && NotifEnabled) return NotifPage;
             return 0;
         }
@@ -926,9 +936,12 @@ namespace Gili
             toastTimer.Stop();
             expanded = true;
             if (AutoHide && !revealed) Reveal();
-            int idx = Math.Max(0, Array.IndexOf(IslandTabs, pg));
-            page = IslandTabs[idx];
-            if (page == SettingsPage) RefreshAutoStart();
+            var tabs = IslandTabs();
+            if (tabs.Length == 0) return;
+            int idx = Array.IndexOf(tabs, pg);
+            if (idx < 0) idx = 0;
+            page = tabs[idx];
+            if (page == SettingsPage) SyncAutoStart();
             if (page == NotifPage || FullScreenSize) MarkNotifsRead();
             if (page == SystemPage || FullScreenSize) ResumeStats();
             pageSpring.Snap(idx);
@@ -939,15 +952,27 @@ namespace Gili
         void SetPage(int pg)
         {
             if (aiInputActive && pg != page) { aiInput = ""; aiCaret = 0; EndAssistantInput(true); }
-            int idx = Array.IndexOf(IslandTabs, pg);
+            var tabs = IslandTabs();
+            if (tabs.Length == 0) return;
+            int idx = Array.IndexOf(tabs, pg);
             if (idx < 0) idx = 0;
-            page = IslandTabs[idx];
-            if (page == SettingsPage) RefreshAutoStart();
+            page = tabs[idx];
+            if (page == SettingsPage) SyncAutoStart();
             if (page == NotifPage) MarkNotifsRead();
             if (page == SystemPage || FullScreenSize) ResumeStats();
             pageSpring.Target = idx;
             Kick();
             SyncVoice();
+        }
+
+        /// <summary>Keeps the animated tab strip in sync when a settings toggle hides a tab.</summary>
+        void SyncTabIndex()
+        {
+            var tabs = IslandTabs();
+            if (tabs.Length == 0) return;
+            int idx = Array.IndexOf(tabs, page);
+            if (idx < 0) { page = tabs[0]; idx = 0; }
+            pageSpring.Target = idx;
         }
 
         string HitAt(PointF p)
@@ -963,7 +988,7 @@ namespace Gili
             leaveTimer.Stop();
             // The user is back: once they leave again, the island can collapse as usual.
             aiHoldUntil = DateTime.MinValue;
-            if (!expanded) { hoverTimer.Stop(); hoverTimer.Start(); }
+            if (!expanded && !notchDragPending && !notchDragging) { hoverTimer.Stop(); hoverTimer.Start(); }
         }
 
         void PointerLeave()
@@ -971,6 +996,7 @@ namespace Gili
             pointerInside = false;
             hoverTimer.Stop();
             leaveTimer.Stop();
+            if (notchDragPending || notchDragging) return;
             leaveTimer.Start();
             if (hoverId != null) { hoverId = null; Kick(); }
         }
@@ -979,6 +1005,30 @@ namespace Gili
         {
             base.OnMouseMove(e);
             if (videoRecording) return; // a stray cursor must not open or close panels mid-take
+            if (notchDragPending)
+            {
+                if (!notchButtonDown)
+                {
+                    EndNotchDrag();
+                    return;
+                }
+                var c = Cursor.Position;
+                if (!notchDragging && Math.Abs(c.X - notchDragStart.X) + Math.Abs(c.Y - notchDragStart.Y) >= 6)
+                {
+                    notchDragging = true;
+                    hoverTimer.Stop();
+                    leaveTimer.Stop();
+                    hoverId = null;
+                    Cursor = Cursors.SizeAll;
+                    if (Environment.GetEnvironmentVariable("NOTCH_DEBUG_DRAG") == "1")
+                        Log.Write("drag: begin at " + c);
+                }
+                if (notchDragging)
+                {
+                    SnapNotchToCursor();
+                    return;
+                }
+            }
             mouseDip = new PointF(e.X / scale, e.Y / scale);
             if (TryDragOut(mouseDip)) return;
             bool inside = InShape(mouseDip);
@@ -998,11 +1048,24 @@ namespace Gili
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            if (Environment.GetEnvironmentVariable("NOTCH_DEBUG_DRAG") == "1")
+                Log.Write("drag: raw down " + e.Button + " at " + e.X + "," + e.Y);
             if (e.Button == MouseButtons.Left)
             {
                 var p = new PointF(e.X / scale, e.Y / scale);
                 pressedId = HitAt(p);
                 ArmShelfDrag(pressedId, p);
+                // A press on empty notch space can become a drag: moving it snaps the island to the
+                // closest of the allowed anchors (monitor × left/centre/right).
+                if (!expanded && !videoRecording && (pressedId == null || pressedId == "pinOpen") && CanExpand() && InShape(p))
+                {
+                    notchDragPending = true;
+                    notchButtonDown = true;
+                    notchDragStart = Cursor.Position;
+                    Capture = true;
+                    if (Environment.GetEnvironmentVariable("NOTCH_DEBUG_DRAG") == "1")
+                        Log.Write("drag: down at " + notchDragStart + " hit=" + (pressedId ?? "-") + " inside=" + InShape(p));
+                }
             }
         }
 
@@ -1016,6 +1079,19 @@ namespace Gili
                 return;
             }
             if (e.Button != MouseButtons.Left) return;
+            notchButtonDown = false;
+            if (notchDragging)
+            {
+                EndNotchDrag();
+                pressedId = null;
+                dragCandidate = null;
+                return;
+            }
+            if (notchDragPending)
+            {
+                notchDragPending = false;
+                if (Capture) Capture = false;
+            }
             string id = HitAt(p);
             if (id != null && id == pressedId)
             {
@@ -1035,6 +1111,66 @@ namespace Gili
             dragCandidate = null;
         }
 
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if (!Capture && (notchDragPending || notchDragging))
+            {
+                bool wasDragging = notchDragging;
+                notchDragPending = false;
+                notchDragging = false;
+                notchButtonDown = false;
+                Cursor = Cursors.Default;
+                if (wasDragging)
+                {
+                    settings.Save();
+                    pointerInside = false;
+                    hoverId = null;
+                }
+                Kick();
+            }
+        }
+
+        /// <summary>Finds the closest allowed anchor: the monitor under the cursor and its left, centre or right slot.</summary>
+        void SnapNotchToCursor()
+        {
+            var screen = Screen.FromPoint(Cursor.Position);
+            if (screen == null) return;
+            float half = Math.Min(Math.Max(1f, lastWindowPx.Width / 2f), screen.Bounds.Width / 2f);
+            float left = screen.Bounds.Left + half;
+            float center = screen.Bounds.Left + screen.Bounds.Width / 2f;
+            float right = screen.Bounds.Right - half;
+            int x = Cursor.Position.X;
+            float dl = Math.Abs(x - left), dc = Math.Abs(x - center), dr = Math.Abs(x - right);
+            string position = dl <= dc && dl <= dr ? "left" : dr <= dc ? "right" : "center";
+
+            bool monitorChanged = !string.Equals(settings.Get("monitor", ""), screen.DeviceName, StringComparison.OrdinalIgnoreCase);
+            bool positionChanged = NotchPosition != position;
+            if (!monitorChanged && !positionChanged) return;
+            settings.Set("monitor", screen.DeviceName);
+            settings.Set("position", position);
+            if (Environment.GetEnvironmentVariable("NOTCH_DEBUG_DRAG") == "1")
+                Log.Write("drag: snap " + screen.DeviceName + " " + position + " at " + Cursor.Position);
+            if (monitorChanged) UpdateMonitor();
+            Kick();
+        }
+
+        void EndNotchDrag()
+        {
+            bool wasDragging = notchDragging;
+            notchDragPending = false;
+            notchDragging = false;
+            notchButtonDown = false;
+            if (Capture) Capture = false;
+            Cursor = Cursors.Default;
+            if (!wasDragging) return;
+            settings.Save();
+            // The island may have jumped away from the pointer: let the next mouse move decide.
+            pointerInside = false;
+            hoverId = null;
+            Kick();
+        }
+
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
@@ -1046,6 +1182,11 @@ namespace Gili
             if (expanded && page == NotifPage)
             {
                 ScrollNotifs(e.Delta);
+                return;
+            }
+            if (expanded && page == AgendaPage)
+            {
+                ScrollAgenda(e.Delta);
                 return;
             }
             if (expanded && page == AgentsPage)
@@ -1173,14 +1314,17 @@ namespace Gili
             if (prayers == null || prayers.Day != local.Date) SetupPrayers(); // coordinates for the weather
             if (mediaInfo.Present) SyncLyricsTrack(); // late durations and retries after a busy server
             MaybeRefreshWeather();
+            MaybeRefreshIcal();
+            CheckMeetings();
             CheckRain();
             CheckNotifPoll();
+            CheckAutoStart();
 
             string minute = local.ToString("HHmm", Inv);
             bool redraw = minute != lastMinute;
             lastMinute = minute;
             if (expanded || DesiredView() != current) redraw = true;
-            if (redraw || current == View.Pinned) Kick();
+            if (redraw || current == View.Pinned || current == View.MeetingSoon) Kick();
         }
 
         void CheckAdzan(DateTime local)
@@ -1316,11 +1460,7 @@ namespace Gili
         {
             menu = new ContextMenuStrip();
             var title = new ToolStripMenuItem("RA_MeSiAs's Notch") { Enabled = false };
-            autoStartItem = new ToolStripMenuItem("Iniciar con Windows", null, delegate
-            {
-                try { AutoStart.Enabled = !AutoStart.Enabled; }
-                catch (Exception ex) { Log.Write("autostart: " + ex.Message); }
-            });
+            autoStartItem = new ToolStripMenuItem("Iniciar con Windows", null, delegate { SetAutoStart(!AutoStart.Enabled); });
             visualizerItem = new ToolStripMenuItem("Visualizador", null, delegate
             {
                 settings.Set("visualizer", !settings.GetBool("visualizer", true));
@@ -1338,6 +1478,9 @@ namespace Gili
             locationItem.DropDownItems.Add("Recargar ajustes", null, delegate
             {
                 settings.Load();
+                SyncAutoStart();
+                SyncTabIndex();
+                AllowDrop = ShelfEnabled;
                 SetupPrayers();
                 Kick();
             });

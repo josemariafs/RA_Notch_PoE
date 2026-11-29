@@ -19,6 +19,59 @@ namespace Gili
             windowsAccentCached = Theme.WindowsAccent();
         }
 
+        /// <summary>Keeps the startup entry alive: the settings file remembers the user's choice if something deletes it.</summary>
+        void SyncAutoStart()
+        {
+            bool wanted;
+            if (settings.Has("autostart")) wanted = settings.GetBool("autostart", false);
+            else
+            {
+                // First run with this version: adopt whatever the registry already says.
+                try { wanted = AutoStart.Enabled; } catch { wanted = false; }
+                settings.Set("autostart", wanted ? 1 : 0);
+                settings.Save();
+            }
+            try
+            {
+                if (wanted && !AutoStart.Enabled) AutoStart.Enabled = true;
+                else if (!wanted && AutoStart.Enabled) AutoStart.Enabled = false;
+            }
+            catch (Exception ex) { Log.Write("autostart: " + ex.Message); }
+            RefreshAutoStart();
+        }
+
+        void SetAutoStart(bool enabled)
+        {
+            try
+            {
+                AutoStart.Enabled = enabled;
+                settings.Set("autostart", AutoStart.Enabled ? 1 : 0);
+                settings.Save();
+            }
+            catch (Exception ex) { Log.Write("autostart: " + ex.Message); }
+            nextAutoStartCheckUtc = DateTime.UtcNow.AddMinutes(3);
+            RefreshAutoStart();
+            if (autoStartItem != null) autoStartItem.Checked = autoStartCached;
+            Kick();
+        }
+
+        /// <summary>The startup entry can be removed by cleaners; put it back while the app is running.</summary>
+        void CheckAutoStart()
+        {
+            if (DateTime.UtcNow < nextAutoStartCheckUtc) return;
+            nextAutoStartCheckUtc = DateTime.UtcNow.AddMinutes(3);
+            if (!settings.GetBool("autostart", false)) return;
+            try
+            {
+                if (!AutoStart.Enabled)
+                {
+                    AutoStart.Enabled = true;
+                    Log.Write("autostart: entry restored");
+                }
+            }
+            catch (Exception ex) { Log.Write("autostart: " + ex.Message); }
+        }
+
         void SetSetting(string key, object value)
         {
             settings.Set(key, value);
@@ -64,6 +117,21 @@ namespace Gili
                     if (HerdrEnabled) StartHerdr();
                     else { herdrAgents = new List<HerdrAgent>(); herdrOnline = false; }
                     break;
+                case "shelf.enabled":
+                    AllowDrop = ShelfEnabled;
+                    if (!ShelfEnabled) dragOver = false;
+                    break;
+                case "agenda.enabled":
+                    nextIcalUtc = DateTime.MinValue;
+                    if (AgendaEnabled) MaybeRefreshIcal();
+                    else
+                    {
+                        icalEvents = new List<CalEvent>();
+                        agenda = new List<CalEvent>();
+                        meetingAlerts.Clear();
+                        if (toast != null && toast.View == View.Meeting) DismissToast();
+                    }
+                    break;
                 case "smart":
                 case "smart.scope":
                 case "smart.profile":
@@ -71,6 +139,7 @@ namespace Gili
                     UpdateEdgeWatch();
                     break;
             }
+            SyncTabIndex();
             Kick();
         }
 
@@ -170,18 +239,14 @@ namespace Gili
             Toggle("tgHint", x + 6, y, "Línea guía", settings.GetBool("hintLine", true),
                    delegate { SetSetting("hintLine", !settings.GetBool("hintLine", true)); });
             y += 34;
-            x = Toggle("tgAuto", labelX, y, "Autoinicio", autoStartCached, delegate
-            {
-                try { AutoStart.Enabled = !autoStartCached; }
-                catch (Exception ex) { Log.Write("autostart: " + ex.Message); }
-                RefreshAutoStart();
-                Kick();
-            });
+            x = Toggle("tgAuto", labelX, y, "Autoinicio", autoStartCached, delegate { SetAutoStart(!autoStartCached); });
             x = Toggle("tgWeather", x + 6, y, "Tiempo", WeatherEnabled, delegate { SetSetting("weather", !WeatherEnabled); });
             Toggle("tgClip", x + 6, y, "Portapapeles", ClipboardEnabled, delegate { SetSetting("clipboard", !ClipboardEnabled); });
             y += 34;
             x = Toggle("tgHerdr", labelX, y, "Agentes", HerdrEnabled, delegate { SetSetting("herdr", !HerdrEnabled); });
-            Toggle("tgNotif", x + 6, y, "Avisos", NotifEnabled, delegate { SetSetting("notif", !NotifEnabled); });
+            x = Toggle("tgNotif", x + 6, y, "Avisos", NotifEnabled, delegate { SetSetting("notif", !NotifEnabled); });
+            x = Toggle("tgShelf", x + 6, y, "Estantería", ShelfEnabled, delegate { SetSetting("shelf.enabled", !ShelfEnabled); });
+            Toggle("tgAgenda", x + 6, y, "Agenda", AgendaEnabled, delegate { SetSetting("agenda.enabled", !AgendaEnabled); });
             y += 34;
             x = Toggle("tgNotifText", labelX, y, "Contenido", NotifContent, delegate { SetSetting("notif.content", !NotifContent); });
             Toggle("tgNotifAll", x + 6, y, "Todas", NotifAllApps, delegate { SetSetting("notif.all", !NotifAllApps); });

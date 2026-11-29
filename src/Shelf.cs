@@ -23,6 +23,7 @@ namespace Gili
     {
         const int MaxShelf = 10;
         static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff" };
+        bool ShelfEnabled { get { return settings.GetBool("shelf.enabled", true); } }
         readonly List<ShelfItem> shelf = new List<ShelfItem>();
         bool dragOver, draggingOut;
         string dragCandidate;
@@ -91,7 +92,7 @@ namespace Gili
         protected override void OnDragEnter(DragEventArgs e)
         {
             base.OnDragEnter(e);
-            if (draggingOut || !e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effect = DragDropEffects.None; return; }
+            if (!ShelfEnabled || draggingOut || !e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effect = DragDropEffects.None; return; }
             e.Effect = DragDropEffects.Copy;
             dragOver = true;
             pointerInside = true; // OLE drags send no mouse moves; keep the island open
@@ -103,7 +104,7 @@ namespace Gili
         protected override void OnDragOver(DragEventArgs e)
         {
             base.OnDragOver(e);
-            e.Effect = !draggingOut && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Effect = ShelfEnabled && !draggingOut && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         }
 
         protected override void OnDragLeave(EventArgs e)
@@ -120,7 +121,7 @@ namespace Gili
         {
             base.OnDragDrop(e);
             dragOver = false;
-            if (!draggingOut) AddToShelf(e.Data.GetData(DataFormats.FileDrop) as string[]);
+            if (ShelfEnabled && !draggingOut) AddToShelf(e.Data.GetData(DataFormats.FileDrop) as string[]);
         }
 
         // ---- drag out ----------------------------------------------------------------------------

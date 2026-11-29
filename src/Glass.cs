@@ -100,6 +100,7 @@ namespace Gili
 
         void GlassTick()
         {
+            if (FullScreenSize && current == View.Expanded) return; // the dashboard paints its own background
             // The hint line and a hidden window do not need a backdrop.
             if (!GlassActive || !windowShown || (current == View.Hint && sh.Settled)) return;
             CaptureBackdrop();
@@ -108,6 +109,7 @@ namespace Gili
         void CaptureBackdrop()
         {
             if (!GlassActive) return;
+            if (FullScreenSize && current == View.Expanded) return;
             try
             {
                 // Only the area around the island (plus room to grow) is read: a compact island needs a fraction

@@ -196,6 +196,13 @@ namespace Gili
                 if (item.Icon != null) paint.Image(item.Icon, iconRect, item.IsImage ? 8 : 0);
                 else paint.Icon(Theme.IconFolder, 26, Theme.Sub, iconRect.X + 18, iconRect.Y + 18);
                 paint.Text(item.Name, Theme.Ui(11f), Theme.Text, r.X + r.Width / 2, r.Y + 56, r.Width - 8, StringAlignment.Center);
+                var open = item;
+                // The tile keeps the pointer while it travels to the X; the delete hit is added last so it wins.
+                AddHit(r, id, delegate
+                {
+                    try { Process.Start(open.Path); }
+                    catch (Exception ex) { Log.Write("shelf open: " + ex.Message); }
+                });
                 if (hot)
                 {
                     var x = new RectangleF(r.Right - 20, r.Y + 2, 18, 18);
@@ -204,12 +211,6 @@ namespace Gili
                     var victim = item;
                     AddHit(x, del, delegate { shelf.Remove(victim); SaveShelf(); Kick(); });
                 }
-                var open = item;
-                AddHit(r, id, delegate
-                {
-                    try { Process.Start(open.Path); }
-                    catch (Exception ex) { Log.Write("shelf open: " + ex.Message); }
-                });
             }
         }
 

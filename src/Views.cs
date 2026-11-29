@@ -15,6 +15,8 @@ namespace Gili
         static readonly Color Ink = Color.FromArgb(255, 22, 22, 24);
 
         PointF hitOrigin;
+        float hitScale = 1f;
+        RectangleF hitClip = RectangleF.Empty;
         bool collectHits;
 
         void DrawView(View v, float alpha, float viewScale, bool interactive, DateTime now)
@@ -27,6 +29,8 @@ namespace Gili
             g.TranslateTransform(-size.Width / 2, -size.Height / 2);
             paint.Alpha = alpha;
             hitOrigin = new PointF(ox, oy);
+            hitScale = 1f;
+            hitClip = RectangleF.Empty;
             collectHits = interactive;
 
             float w = size.Width, h = size.Height;
@@ -67,7 +71,13 @@ namespace Gili
         void AddHit(RectangleF r, string id, Action action)
         {
             if (!collectHits) return;
-            hits.Add(new Hit { Rect = new RectangleF(r.X + hitOrigin.X, r.Y + hitOrigin.Y, r.Width, r.Height), Id = id, Action = action });
+            var rect = new RectangleF(r.X * hitScale + hitOrigin.X, r.Y * hitScale + hitOrigin.Y, r.Width * hitScale, r.Height * hitScale);
+            if (!hitClip.IsEmpty)
+            {
+                rect.Intersect(hitClip);
+                if (rect.Width <= 0 || rect.Height <= 0) return;
+            }
+            hits.Add(new Hit { Rect = rect, Id = id, Action = action });
         }
 
         bool Hover(string id) { return hoverId == id; }
@@ -325,6 +335,8 @@ namespace Gili
 
         void DrawExpanded(float w, float h, DateTime now)
         {
+            if (FullScreenSize) { DrawFullScreen(w, h, now); return; }
+
             paint.FillRound(new RectangleF(14 + pageSpring.Value * 36, 12, 32, 26), 13, Theme.FillHover);
             for (int i = 0; i < IslandTabs.Length; i++)
             {
@@ -600,7 +612,7 @@ namespace Gili
                 case NotifPage: return 250;
                 case ClipboardPage: return 226;
                 case ShelfPage: return 232;
-                case SettingsPage: return 520;
+                case SettingsPage: return 558;
                 default: return 212;
             }
         }

@@ -68,10 +68,22 @@ namespace Gili
             }
             else if (p == NotifPage)
             {
-                icon = Theme.IconBell;
-                accent = Theme.Green;
-                title = unreadNotifs > 0 ? unreadNotifs + (unreadNotifs == 1 ? " sin leer" : " sin leer") : "Notificaciones";
-                detail = notifs.Count > 0 ? NotifTitle(notifs[0]) : "Sin mensajes";
+                if (notifs.Count == 0)
+                {
+                    // Nada que contar: la pestaña fijada muestra la hora y el tiempo.
+                    icon = Theme.IconSun;
+                    accent = Theme.Orange;
+                    title = ClockText();
+                    var wx = CurrentWeather();
+                    detail = wx != null ? Temp(wx) + " " + wx.Desc : DateText();
+                }
+                else
+                {
+                    icon = Theme.IconBell;
+                    accent = Theme.Green;
+                    title = unreadNotifs > 0 ? unreadNotifs + " sin leer" : "Notificaciones";
+                    detail = NotifTitle(notifs[0]);
+                }
             }
             else if (p == ClipboardPage)
             {
@@ -109,6 +121,7 @@ namespace Gili
 
         float PinnedWidth()
         {
+            if (Minimal) return 44;
             char icon; Color accent; string title, detail;
             PinnedText(out icon, out accent, out title, out detail);
             float tw = paint.Measure(title, Theme.Semi(12.5f));
@@ -124,11 +137,50 @@ namespace Gili
             PinnedText(out icon, out accent, out title, out detail);
             float cy = h / 2;
 
+            if (Minimal)
+            {
+                // Forma Minimal: only the pinned tab's icon, and the island is exactly as wide as it.
+                float cx = w / 2;
+                if (p == 0)
+                    DrawCover(mediaInfo, new RectangleF(cx - (h - 10) / 2, 5, h - 10, h - 10), 8);
+                else if (p == NotifPage && notifs.Count == 0)
+                {
+                    var wx = CurrentWeather();
+                    if (wx != null) WeatherArt.Draw(paint, wx.Code, cx, cy, 20, IsNight(DateTime.Now));
+                    else
+                    {
+                        paint.FillCircle(cx, cy, 12, Theme.WithAlpha(accent, 0.18f));
+                        paint.Icon(icon, 13.5f, accent, cx, cy);
+                    }
+                }
+                else
+                {
+                    paint.FillCircle(cx, cy, 12, Theme.WithAlpha(accent, 0.18f));
+                    paint.Icon(icon, 13.5f, accent, cx, cy);
+                }
+
+                int minimalTarget = p;
+                AddHit(new RectangleF(0, 0, w, h), "pinOpen", delegate { revealed = AutoHide; Expand(minimalTarget); });
+                return;
+            }
+
             if (p == 0)
             {
                 DrawCover(mediaInfo, new RectangleF(5, 5, h - 10, h - 10), 8);
                 paint.Text(title, Theme.Semi(12.5f), Theme.Text, 36, cy - 8, w - 52, StringAlignment.Near);
                 paint.Text(detail, Theme.Ui(11f), Theme.Sub, 36, cy + 8, w - 52, StringAlignment.Near);
+            }
+            else if (p == NotifPage && notifs.Count == 0)
+            {
+                var wx = CurrentWeather();
+                if (wx != null) WeatherArt.Draw(paint, wx.Code, 22, cy, 20, IsNight(DateTime.Now));
+                else
+                {
+                    paint.FillCircle(22, cy, 12, Theme.WithAlpha(accent, 0.18f));
+                    paint.Icon(icon, 13.5f, accent, 22, cy);
+                }
+                paint.Text(title, Theme.Semi(12.5f), Theme.Text, 40, cy - 8, w - 54, StringAlignment.Near);
+                paint.Text(detail, Theme.Ui(11f), Theme.Sub, 40, cy + 8, w - 54, StringAlignment.Near);
             }
             else
             {

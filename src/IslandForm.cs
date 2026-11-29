@@ -105,10 +105,12 @@ namespace Gili
         // ---- window & canvas --------------------------------------------------------------
         float scale = 1f;
         Rectangle monitorPx;
+        IntPtr monitorHandle;
         IntPtr memDC, dib, oldBitmap;
         Bitmap canvas;
         Graphics g;
         int canvasW, canvasH;
+        bool canvasFull;
         bool windowShown = true;
         string lastRectDebug = "";
         IntPtr winEventHook, powerNotifySource, powerNotifyPercent;
@@ -154,6 +156,8 @@ namespace Gili
             leaveTimer.Tick += delegate
             {
                 leaveTimer.Stop();
+                // FullScreen is sticky: leaving the monitor or focusing another app must not close it.
+                if (FullScreenSize && expanded) return;
                 if (!pointerInside && expanded && Environment.GetEnvironmentVariable("NOTCH_KEEP_OPEN") != "1") { expanded = false; Kick(); }
             };
             fullscreenTimer.Interval = 350;
@@ -354,13 +358,54 @@ namespace Gili
             Kick();
         }
 
+        /// <summary>Monitors in Windows' own display order (DISPLAY1, DISPLAY2, ...).</summary>
+        Screen[] Monitors()
+        {
+            var all = (Screen[])Screen.AllScreens.Clone();
+            Array.Sort(all, delegate (Screen a, Screen b)
+            {
+                int na = MonitorNumber(a), nb = MonitorNumber(b);
+                if (na != nb) return na.CompareTo(nb);
+                return string.Compare(a.DeviceName, b.DeviceName, StringComparison.OrdinalIgnoreCase);
+            });
+            return all;
+        }
+
+        /// <summary>The number in \\.\DISPLAY1, or 0 when the name has none.</summary>
+        static int MonitorNumber(Screen screen)
+        {
+            string name = screen.DeviceName ?? "";
+            int i = name.Length;
+            while (i > 0 && char.IsDigit(name[i - 1])) i--;
+            int n;
+            return i < name.Length && int.TryParse(name.Substring(i), out n) ? n : 0;
+        }
+
+        int SelectedMonitorIndex()
+        {
+            var all = Monitors();
+            string wanted = settings.Get("monitor", "");
+            for (int i = 0; i < all.Length; i++)
+                if (string.Equals(all[i].DeviceName, wanted, StringComparison.OrdinalIgnoreCase)) return i;
+            for (int i = 0; i < all.Length; i++)
+                if (all[i].Primary) return i;
+            return 0;
+        }
+
         void UpdateMonitor()
         {
-            IntPtr mon = Native.MonitorFromPoint(new Native.POINT(0, 0), 1); // primary
+            var all = Monitors();
+            if (all.Length == 0) return;
+            var screen = all[SelectedMonitorIndex()];
+            monitorPx = screen.Bounds;
+            IntPtr mon = Native.MonitorFromPoint(new Native.POINT(monitorPx.Left + 1, monitorPx.Top + 1), 0);
+            if (mon == IntPtr.Zero) mon = Native.MonitorFromPoint(new Native.POINT(0, 0), 1); // monitor vanished
+            monitorHandle = mon;
             var mi = new Native.MONITORINFO();
             mi.cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO));
-            Native.GetMonitorInfo(mon, ref mi);
-            monitorPx = Rectangle.FromLTRB(mi.rcMonitor.Left, mi.rcMonitor.Top, mi.rcMonitor.Right, mi.rcMonitor.Bottom);
+            if (Native.GetMonitorInfo(mon, ref mi))
+                monitorPx = Rectangle.FromLTRB(mi.rcMonitor.Left, mi.rcMonitor.Top, mi.rcMonitor.Right, mi.rcMonitor.Bottom);
+            glassHash = 0; // force a fresh glass backdrop for the new monitor
             float s = 1f;
             try
             {
@@ -372,7 +417,9 @@ namespace Gili
             float forced;
             if (float.TryParse(Environment.GetEnvironmentVariable("GILI_SCALE"), System.Globalization.NumberStyles.Float, Inv, out forced) && forced > 0.5f)
                 target = forced; // video capture renders the island larger
-            if (canvas == null || Math.Abs(target - scale) > 0.001f)
+            bool wantFullCanvas = FullScreenSize;
+            if (canvas == null || Math.Abs(target - scale) > 0.001f || canvasFull != wantFullCanvas ||
+                (wantFullCanvas && (canvasW < monitorPx.Width + 4 || canvasH < monitorPx.Height + 4)))
             {
                 scale = target;
                 CreateCanvas();
@@ -382,8 +429,17 @@ namespace Gili
         void CreateCanvas()
         {
             if (g != null) { g.Dispose(); canvas.Dispose(); Native.SelectObject(memDC, oldBitmap); Native.DeleteObject(dib); Native.DeleteDC(memDC); }
-            canvasW = (int)Math.Ceiling(2 * (250 + Pad) * scale) + 4;
-            canvasH = (int)Math.Ceiling((FloatGap + 560 + Pad) * scale) + 4;
+            canvasFull = FullScreenSize;
+            if (canvasFull)
+            {
+                canvasW = monitorPx.Width + 4;
+                canvasH = monitorPx.Height + 4;
+            }
+            else
+            {
+                canvasW = (int)Math.Ceiling(2 * (250 + Pad) * scale) + 4;
+                canvasH = (int)Math.Ceiling((FloatGap + 560 + Pad) * scale) + 4;
+            }
             var bmi = new Native.BITMAPINFOHEADER();
             bmi.biSize = Marshal.SizeOf(typeof(Native.BITMAPINFOHEADER));
             bmi.biWidth = canvasW;
@@ -464,10 +520,14 @@ namespace Gili
                 case View.TimerDone: return new SizeF(372, 118);
                 case View.Adzan: return new SizeF(372, 112);
                 case View.Info: return new SizeF(InfoWidth(), 40);
-                case View.Hint: return new SizeF(56 + 90 * Ease.OutCubic(dwellProgress), (AgentDot().HasValue ? 8f : 4f) + 2 * dwellProgress);
+                case View.Hint: return new SizeF(56 + 90 * Ease.OutCubic(dwellProgress), (AgentStateColor().HasValue ? 8f : 4f) + 2 * dwellProgress);
                 case View.Clip: return new SizeF(ClipToastWidth(toast != null ? toast.Data as ClipItem : null), toast != null && toast.Data is ClipItem && ((ClipItem)toast.Data).Kind == ClipKind.Image ? 70 : 44);
                 case View.Rain: return new SizeF(340, 44);
                 case View.Notif: return new SizeF(380, 62);
+                case View.Expanded:
+                    if (FullScreenSize)
+                        return new SizeF(monitorPx.Width / Math.Max(0.1f, scale), monitorPx.Height / Math.Max(0.1f, scale));
+                    return new SizeF(440, PageHeight(page));
                 default: return new SizeF(440, PageHeight(page));
             }
         }
@@ -477,7 +537,7 @@ namespace Gili
             float r;
             switch (v)
             {
-                case View.Expanded: r = 40; break;
+                case View.Expanded: r = FullScreenSize ? 0 : 40; break;
                 case View.Hint: return 3;
                 case View.TimerDone:
                 case View.Meeting:
@@ -507,7 +567,8 @@ namespace Gili
             sr.Target = ViewRadius(current, size);
             bubble.Target = BubbleWanted() ? 1 : 0;
             opacity.Target = 1;
-            topGap.Target = current == View.Hint || Notch ? 0 : FloatGap;
+            bool full = FullScreenSize && current == View.Expanded;
+            topGap.Target = current == View.Hint || Notch || full ? 0 : FloatGap;
             UpdateClickThrough();
             spectrum.SetActive(VisualizerVisible() && !spectrum.Failed && !mediaInfo.TrackKey.StartsWith("demo"));
             if (!frameTimer.Enabled)
@@ -521,7 +582,7 @@ namespace Gili
         bool VisualizerVisible()
         {
             if (fullscreen || !mediaInfo.Present || !mediaInfo.Playing || !settings.GetBool("visualizer", true)) return false;
-            return current == View.Media || current == View.Lyric || current == View.Track || (current == View.Expanded && page == 0);
+            return current == View.Media || current == View.Lyric || current == View.Track || (current == View.Expanded && (page == 0 || FullScreenSize));
         }
 
         bool SpringsMoving(DateTime now)
@@ -593,11 +654,25 @@ namespace Gili
             float W = sw.Value, H = sh.Value;
             float R = Math.Max(0, Math.Min(sr.Value, Math.Min(W, H) / 2));
             float p = Math.Max(0, bubble.Value);
-            float half = W / 2 + (p > 0.001f ? BubbleGap + BubbleSize : 0);
-            int pxW = Math.Min(canvasW - (canvasW & 1), 2 * (int)Math.Ceiling((half + Pad) * scale));
+            bool full = FullScreenSize && current == View.Expanded;
             float gap = Math.Max(0, topGap.Value);
-            int pxH = Math.Min(canvasH, (int)Math.Ceiling((gap + Math.Max(H, BubbleSize) + Pad) * scale));
-            float cx = pxW / scale / 2f;
+            int pxW, pxH;
+            float cx;
+            if (full)
+            {
+                // FullScreen: the layered window is exactly the monitor, while the shell grows
+                // from the compact island to the whole screen.
+                pxW = monitorPx.Width;
+                pxH = monitorPx.Height;
+                cx = pxW / scale / 2f;
+            }
+            else
+            {
+                float half = W / 2 + (p > 0.001f ? BubbleGap + BubbleSize : 0);
+                pxW = Math.Min(canvasW - (canvasW & 1), 2 * (int)Math.Ceiling((half + Pad) * scale));
+                pxH = Math.Min(canvasH, (int)Math.Ceiling((gap + Math.Max(H, BubbleSize) + Pad) * scale));
+                cx = pxW / scale / 2f;
+            }
             windowLeftPx = monitorPx.Left + monitorPx.Width / 2 - pxW / 2; // needed while drawing (glass backdrop mapping)
             if (Environment.GetEnvironmentVariable("NOTCH_DEBUG_RECT") == "1" && lastRectDebug != windowLeftPx + "/" + pxW + "/" + scale + "/" + monitorPx)
             {
@@ -626,47 +701,42 @@ namespace Gili
             float bubbleX = shellRect.Right - BubbleSize / 2 + p * (BubbleGap + BubbleSize);
             bubbleRect = p > 0.02f ? new RectangleF(bubbleX - bubbleR, cy - bubbleR, bubbleR * 2, bubbleR * 2) : RectangleF.Empty;
 
-            if (hintness < 0.9f)
+            if (full)
             {
-                paint.Alpha = 1 - hintness;
-                DrawShadow(shellRect, R);
-                if (!bubbleRect.IsEmpty) DrawShadow(bubbleRect, bubbleR);
-                paint.Alpha = 1f;
+                g.FillRectangle(paint.B(shellColor), shellRect);
             }
-            DrawGlow(now, shellRect, R);
-            bool glass = GlassActive && hintness < 0.6f;
-            if (!bubbleRect.IsEmpty)
+            else
             {
-                if (glass)
-                    using (var circle = new GraphicsPath()) { circle.AddEllipse(bubbleRect); DrawGlass(circle, bubbleRect, bubbleR); }
-                else DrawBubbleShape(cy, bubbleX, bubbleR);
-            }
-            // Notch: the ears (concave fillets) grow in as the island reaches the screen edge, so it looks like it
-            // grows out of the bezel. Body and ears are one shape, so solid themes and glass both fill it.
-            float ear = Notch ? NotchEar * Ease.Clamp01(1 - gap / FloatGap) * (1 - Ease.Clamp01(hintness * 1.5f)) : 0;
-            using (var shape = ear > 0.5f ? Theme.NotchPath(shellRect, R, ear) : Theme.Round(shellRect, topR, R))
-            {
-                if (glass) DrawGlass(shape, shellRect, R);
-                else g.FillPath(paint.B(shellColor), shape);
-            }
-
-            // While only the line shows, a small dot keeps the agents' state visible.
-            if (current == View.Hint && H < 14)
-            {
-                Color? dot = AgentDot();
-                if (dot.HasValue)
+                if (hintness < 0.9f)
                 {
-                    float dr = Math.Max(2.2f, Math.Min(3.4f, H / 2f - 0.8f));
-                    float dy = gap + H / 2f;
-                    paint.FillCircle(cx, dy, dr + 1.1f, Color.FromArgb(150, 0, 0, 0));
-                    paint.FillCircle(cx, dy, dr, dot.Value);
+                    paint.Alpha = 1 - hintness;
+                    DrawShadow(shellRect, R);
+                    if (!bubbleRect.IsEmpty) DrawShadow(bubbleRect, bubbleR);
+                    paint.Alpha = 1f;
+                }
+                DrawGlow(now, shellRect, R);
+                bool glass = GlassActive && hintness < 0.6f;
+                if (!bubbleRect.IsEmpty)
+                {
+                    if (glass)
+                        using (var circle = new GraphicsPath()) { circle.AddEllipse(bubbleRect); DrawGlass(circle, bubbleRect, bubbleR); }
+                    else DrawBubbleShape(cy, bubbleX, bubbleR);
+                }
+                // Notch: the ears (concave fillets) grow in as the island reaches the screen edge, so it looks like it
+                // grows out of the bezel. Body and ears are one shape, so solid themes and glass both fill it.
+                float ear = Notch ? NotchEar * Ease.Clamp01(1 - gap / FloatGap) * (1 - Ease.Clamp01(hintness * 1.5f)) : 0;
+                using (var shape = ear > 0.5f ? Theme.NotchPath(shellRect, R, ear) : Theme.Round(shellRect, topR, R))
+                {
+                    if (glass) DrawGlass(shape, shellRect, R);
+                    else g.FillPath(paint.B(shellColor), shape);
                 }
             }
 
             hits.Clear();
             if (current != View.Hint || previous != View.Hint)
             {
-                using (var clip = Theme.Round(shellRect, topR, R)) g.SetClip(clip);
+                if (full) g.SetClip(shellRect, CombineMode.Intersect);
+                else using (var clip = Theme.Round(shellRect, topR, R)) g.SetClip(clip);
                 DrawContent(now);
                 g.ResetClip();
             }
@@ -684,7 +754,9 @@ namespace Gili
             Native.UpdateLayeredWindow(Handle, IntPtr.Zero, ref dst, ref size, memDC, ref src, 0, ref blend, Native.ULW_ALPHA);
         }
 
-        bool Notch { get { return settings.Get("shape", "notch") == "notch"; } }
+        bool Notch { get { return settings.Get("shape", "notch") != "float"; } }
+        bool Minimal { get { return settings.Get("shape", "notch") == "minimal"; } }
+        bool FullScreenSize { get { return settings.Get("size", "m") == "full"; } }
 
         float SizeFactor()
         {
@@ -696,7 +768,7 @@ namespace Gili
         Color TargetBg()
         {
             if (settings.Get("theme", "hitam") != "adaptif" || !mediaInfo.Present) return Theme.Bg;
-            bool musicOnScreen = current == View.Media || current == View.Lyric || current == View.Track || (current == View.Expanded && page == 0);
+            bool musicOnScreen = current == View.Media || current == View.Lyric || current == View.Track || (current == View.Expanded && (page == 0 || FullScreenSize));
             return musicOnScreen ? Theme.Tint(mediaInfo.Accent) : Theme.Bg;
         }
 
@@ -814,7 +886,7 @@ namespace Gili
             int idx = Math.Max(0, Array.IndexOf(IslandTabs, pg));
             page = IslandTabs[idx];
             if (page == SettingsPage) RefreshAutoStart();
-            if (page == NotifPage) MarkNotifsRead();
+            if (page == NotifPage || FullScreenSize) MarkNotifsRead();
             pageSpring.Snap(idx);
             Kick();
         }
@@ -1033,7 +1105,7 @@ namespace Gili
 
         void CheckFullscreen()
         {
-            bool fs = Native.IsFullscreenOnPrimary();
+            bool fs = Native.IsFullscreenOnMonitor(monitorHandle);
             if (Environment.GetEnvironmentVariable("NOTCH_IGNORE_FULLSCREEN") == "1") fs = false; // development aid
             if (!fs && windowShown)
                 Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
@@ -1147,6 +1219,9 @@ namespace Gili
             toastTimer.Interval = Math.Max(1, (int)(seconds * 1000));
             toastTimer.Start();
             Kick();
+            // Callers fill in Title/Detail/Data as soon as this returns. Re-measure on the next
+            // message-loop turn so the island widens for the real text instead of the empty toast.
+            Post(Kick);
             return t;
         }
 

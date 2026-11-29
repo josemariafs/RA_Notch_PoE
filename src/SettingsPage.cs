@@ -39,6 +39,9 @@ namespace Gili
                 case "size":
                     UpdateMonitor();
                     break;
+                case "monitor":
+                    UpdateMonitor();
+                    break;
                 case "display":
                     if (AutoHide) Reveal(); // keep it on screen while the user is still in here
                     UpdateEdgeWatch();
@@ -109,12 +112,31 @@ namespace Gili
 
             y += 38;
             SettingLabel("Forma", labelX, y, true);
-            float end = Segmented("shape", controlX, y, new[] { "Flotante", "Notch" }, Notch ? 1 : 0, true,
-                                  i => SetSetting("shape", i == 1 ? "notch" : "float"));
-            SettingLabel("Tamaño", end + 18, y, true);
+            Segmented("shape", controlX, y, new[] { "Flotante", "Notch", "Minimal" }, Minimal ? 2 : Notch ? 1 : 0, true,
+                      i => SetSetting("shape", i == 2 ? "minimal" : i == 1 ? "notch" : "float"));
+
+            y += 38;
+            SettingLabel("Tamaño", labelX, y, true);
             string size = settings.Get("size", "m");
-            Segmented("size", end + 18 + paint.Measure("Tamaño", Theme.Ui(12f)) + 10, y, new[] { "S", "M", "L" },
-                      size == "s" ? 0 : size == "l" ? 2 : 1, true, i => SetSetting("size", i == 0 ? "s" : i == 2 ? "l" : "m"));
+            Segmented("size", controlX, y, new[] { "S", "M", "L", "FullScreen" },
+                      size == "s" ? 0 : size == "l" ? 2 : size == "full" ? 3 : 1, true,
+                      i => SetSetting("size", i == 0 ? "s" : i == 2 ? "l" : i == 3 ? "full" : "m"));
+
+            y += 38;
+            var screens = Monitors();
+            int monIndex = SelectedMonitorIndex();
+            var monLabels = new string[screens.Length];
+            for (int i = 0; i < screens.Length; i++)
+            {
+                int n = MonitorNumber(screens[i]);
+                monLabels[i] = n > 0 ? n.ToString() : (i + 1).ToString();
+            }
+            SettingLabel("Pantalla", labelX, y, screens.Length > 1);
+            float monEnd = Segmented("monitor", controlX, y, monLabels, monIndex, screens.Length > 1,
+                                     i => SetSetting("monitor", screens[i].DeviceName));
+            var chosenScreen = screens[monIndex];
+            paint.Text(chosenScreen.Bounds.Width + "×" + chosenScreen.Bounds.Height + (chosenScreen.Primary ? " · principal" : ""),
+                       Theme.Ui(11f), Theme.Faint, monEnd + 12, y);
 
             y += 38;
             SettingLabel("Fuente", labelX, y, true);

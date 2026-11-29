@@ -129,14 +129,17 @@ namespace Gili
         [DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
         [DllImport("advapi32.dll")] public static extern int RegNotifyChangeKeyValue(SafeRegistryHandle key, bool watchSubtree, int filter, SafeWaitHandle evt, bool async);
 
-        /// <summary>True when a fullscreen app (game, video, presentation, F11 browser) covers the primary monitor.</summary>
-        public static bool IsFullscreenOnPrimary()
+        /// <summary>True when a fullscreen app (game, video, presentation, F11 browser) covers the island's monitor.</summary>
+        public static bool IsFullscreenOnMonitor(IntPtr monitor)
         {
-            int quns;
-            if (SHQueryUserNotificationState(out quns) == 0 && (quns == 3 || quns == 4)) return true; // D3D fullscreen, presentation
-
             IntPtr hwnd = GetForegroundWindow();
             if (hwnd == IntPtr.Zero) return false;
+            IntPtr mon = MonitorFromWindow(hwnd, 2);
+            if (monitor != IntPtr.Zero && mon != monitor) return false; // fullscreen elsewhere must not hide the island
+
+            int quns;
+            bool d3d = SHQueryUserNotificationState(out quns) == 0 && (quns == 3 || quns == 4); // D3D fullscreen, presentation
+
             var cls = new StringBuilder(256);
             GetClassName(hwnd, cls, 256);
             string c = cls.ToString();
@@ -147,10 +150,10 @@ namespace Gili
 
             RECT r;
             if (!GetWindowRect(hwnd, out r)) return false;
+            if (d3d) return true;
             var mi = new MONITORINFO();
             mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
-            if (!GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref mi)) return false;
-            if ((mi.dwFlags & 1) == 0) return false; // the island lives on the primary monitor
+            if (!GetMonitorInfo(mon, ref mi)) return false;
             return r.Left <= mi.rcMonitor.Left && r.Top <= mi.rcMonitor.Top &&
                    r.Right >= mi.rcMonitor.Right && r.Bottom >= mi.rcMonitor.Bottom;
         }

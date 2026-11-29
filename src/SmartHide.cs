@@ -103,8 +103,8 @@ namespace Gili
             return false;
         }
 
-        /// <summary>Colour of the little dot on the hint line: the most urgent agent, or none.</summary>
-        Color? AgentDot()
+        /// <summary>Colour of the hint line: the most urgent agent, or none.</summary>
+        Color? AgentStateColor()
         {
             if (!herdrOnline || herdrAgents.Count == 0) return null;
             bool working = false, done = false, idle = false;

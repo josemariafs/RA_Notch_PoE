@@ -25,7 +25,9 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 - **Pinear pestañas**: el icono de pin del panel fija la pestaña actual; con una
   pestaña fijada, la isla colapsada muestra su resumen (música, tiempo,
   estantería, notificaciones, portapapeles o agentes) en lugar de la hora y el
-  tiempo. Sin pin, muestra hora y tiempo. Clic en el resumen para abrir la pestaña.
+  tiempo. Sin pin, muestra hora y tiempo. Si fijas **Notificaciones** y no hay
+  ninguna, el resumen muestra la hora y el tiempo. Clic en el resumen para abrir
+  la pestaña.
 - **Modos del notch** (Ajustes → Modo del notch):
   - **Navegador**: notch normal en todas partes; línea fina *click-through* solo
     sobre navegadores.
@@ -33,7 +35,7 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
     completa.
   - **Siempre**: notch completo siempre, incluso sobre juegos.
   - **Reducido**: línea fina siempre hasta apoyar el ratón en el borde superior.
-  La línea muestra un punto con el estado de los agentes (ámbar/azul/verde/gris).
+  La línea entera toma el color del estado de los agentes (ámbar/azul/verde/gris).
 
 Lo específico de la versión original (horarios de rezo, Ramadán, agenda de
 reuniones, pomodoro y monitor del sistema) queda fuera de la interfaz.

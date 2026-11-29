@@ -413,7 +413,7 @@ namespace Gili
             unreadNotifs = Math.Min(unreadNotifs, visible.Count);
             if (fresh.Count > 0)
             {
-                if (expanded && page == NotifPage) unreadNotifs = 0;
+                if (expanded && (page == NotifPage || FullScreenSize)) unreadNotifs = 0;
                 else unreadNotifs += fresh.Count;
                 AnnounceNotif(fresh[0], fresh.Count);
             }
@@ -608,6 +608,7 @@ namespace Gili
                 if (y + rowH < area.Top || y > area.Bottom) continue;
                 var item = notifs[i];
                 var row = new RectangleF(16, y, w - 32, rowH - 4);
+                var x = new RectangleF(row.Right - 30, row.Y + row.Height / 2 - 11, 22, 22);
                 string id = "notif" + i, del = "notifDel" + i;
                 bool hover = Hover(id) || Hover(del);
                 if (hover) paint.FillRound(row, 12, Theme.Fill);
@@ -617,15 +618,18 @@ namespace Gili
                 paint.Text(NotifBody(item), Theme.Ui(11.5f), Theme.Sub, tx, row.Y + 29, row.Right - tx - 40, StringAlignment.Near);
                 if (hover)
                 {
-                    var x = new RectangleF(row.Right - 30, row.Y + row.Height / 2 - 11, 22, 22);
                     paint.FillCircle(x.X + 11, x.Y + 11, 11, Hover(del) ? Theme.FillHover : Theme.Fill);
                     paint.TextCenter("×", Theme.Semi(14f), Theme.Sub, x.X + 11, x.Y + 11);
-                    var victim = item;
-                    AddHit(x, del, delegate { RemoveNotifs(new List<NotifItem> { victim }); });
                 }
                 else paint.TextRight(Ago(item.Time), Theme.Ui(11f), Theme.Faint, row.Right - 10, row.Y + 13);
                 var open = item;
-                AddHit(new RectangleF(row.X, row.Y, row.Width - 36, row.Height), id, delegate { OpenNotifApp(open); });
+                // The whole row stays hoverable, so moving towards the X never lands in a dead gap.
+                AddHit(row, id, delegate { OpenNotifApp(open); });
+                if (hover)
+                {
+                    var victim = item;
+                    AddHit(x, del, delegate { RemoveNotifs(new List<NotifItem> { victim }); });
+                }
             }
             g.Restore(state);
         }

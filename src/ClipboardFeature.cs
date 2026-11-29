@@ -324,25 +324,30 @@ namespace Gili
                 if (y + rowH < area.Top || y > area.Bottom) continue;
                 var item = clips[i];
                 var row = new RectangleF(16, y, w - 32, rowH - 4);
+                var x = new RectangleF(row.Right - 30, row.Y + row.Height / 2 - 11, 22, 22);
                 bool flash = item == flashedClip && DateTime.UtcNow < flashedUntil;
                 string id = "clip" + i, del = "clipDel" + i;
+                bool hover = Hover(id) || Hover(del);
                 if (flash) paint.FillRound(row, 10, Theme.WithAlpha(Theme.Green, 0.22f));
-                else if (Hover(id) || Hover(del)) paint.FillRound(row, 10, Theme.Fill);
+                else if (hover) paint.FillRound(row, 10, Theme.Fill);
                 DrawClipBadge(item, new RectangleF(row.X + 6, row.Y + 3, item.Kind == ClipKind.Image ? 38 : 24, row.Height - 6));
                 float tx = row.X + (item.Kind == ClipKind.Image ? 54 : 40);
                 paint.Text(flash ? "Copiado otra vez" : item.Preview, Theme.Ui(12.5f), flash ? Theme.Green : Theme.Text, tx, row.Y + row.Height / 2,
                            row.Right - tx - 64, StringAlignment.Near);
-                if (Hover(id) || Hover(del))
+                if (hover)
                 {
-                    var x = new RectangleF(row.Right - 30, row.Y + row.Height / 2 - 11, 22, 22);
                     paint.FillCircle(x.X + 11, x.Y + 11, 11, Hover(del) ? Theme.FillHover : Theme.Fill);
                     paint.TextCenter("×", Theme.Semi(14f), Theme.Sub, x.X + 11, x.Y + 11);
-                    var victim = item;
-                    AddHit(x, del, delegate { DeleteClipFile(victim); clips.Remove(victim); Kick(); });
                 }
                 else paint.TextRight(Ago(item.Time), Theme.Ui(11f), Theme.Faint, row.Right - 10, row.Y + row.Height / 2);
                 var copyItem = item;
-                AddHit(new RectangleF(row.X, row.Y, row.Width - 36, row.Height), id, delegate { CopyClip(copyItem); });
+                // The whole row stays hoverable, so moving towards the X never lands in a dead gap.
+                AddHit(row, id, delegate { CopyClip(copyItem); });
+                if (hover)
+                {
+                    var victim = item;
+                    AddHit(x, del, delegate { DeleteClipFile(victim); clips.Remove(victim); Kick(); });
+                }
             }
             g.Restore(state);
         }

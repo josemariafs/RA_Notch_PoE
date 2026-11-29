@@ -222,7 +222,8 @@ namespace Gili
         }
 
         /// <summary>Fills <paramref name="shape"/> with glass. <paramref name="bounds"/> is its rectangle in DIPs.</summary>
-        void DrawGlass(GraphicsPath shape, RectangleF bounds, float radius)
+        /// <param name="ear">Size of the concave fillets (notch ears) the shape flares out with, if any.</param>
+        void DrawGlass(GraphicsPath shape, RectangleF bounds, float ear = 0f)
         {
             // Solid fallback underneath: covers the first frame and any edge the last capture did not reach yet
             // while the island is growing.
@@ -237,26 +238,20 @@ namespace Gili
             g.InterpolationMode = InterpolationMode.HighQualityBilinear;
             g.DrawImage(glassBlur, dest);
 
-            // Lens rim: near the edge the backdrop is magnified slightly, like light bending through a thick pane.
-            float inset = Math.Min(9f, Math.Min(bounds.Width, bounds.Height) / 4);
-            if (inset > 2)
+            // A lightly blurred copy blended evenly over the frosted base keeps some backdrop detail. This used
+            // to be a magnified ring with a hard inner edge, which read as a separate card behind the content.
+            using (var detail = new ImageAttributes())
             {
-                using (var inner = Theme.Round(RectangleF.Inflate(bounds, -inset, -inset), Math.Max(0, radius - inset)))
-                using (var ring = new Region(shape))
-                {
-                    ring.Exclude(inner);
-                    var ringState = g.Save();
-                    g.SetClip(ring, CombineMode.Intersect);
-                    float cx = bounds.X + bounds.Width / 2, cy = bounds.Y + bounds.Height / 2, k = 1.08f;
-                    g.DrawImage(glassSoft, new RectangleF(cx + (dest.X - cx) * k, cy + (dest.Y - cy) * k, dest.Width * k, dest.Height * k));
-                    g.Restore(ringState);
-                }
+                var cm = new ColorMatrix();
+                cm.Matrix33 = 0.45f;
+                detail.SetColorMatrix(cm);
+                g.DrawImage(glassSoft, Rectangle.Round(dest), 0, 0, glassSoft.Width, glassSoft.Height, GraphicsUnit.Pixel, detail);
             }
 
             // Tint keeps white text readable: brighter backdrops get a darker veil.
             int veil = (int)(70 + glassLuma * 120);
             g.FillPath(paint.B(Color.FromArgb(Math.Min(205, veil), 14, 14, 20)), shape);
-            var gloss = new RectangleF(bounds.X, bounds.Y, bounds.Width, Math.Max(2, bounds.Height * 0.5f));
+            var gloss = new RectangleF(bounds.X - ear, bounds.Y, bounds.Width + ear * 2, Math.Max(2, bounds.Height * 0.5f));
             // The brush rectangle is larger than the filled one: GDI+ gradients wrap around on their last row,
             // which would otherwise leave a bright hairline across the middle of the island.
             using (var brush = new LinearGradientBrush(RectangleF.Inflate(gloss, 0, 2), Color.FromArgb((int)(42 * paint.Alpha), 255, 255, 255),

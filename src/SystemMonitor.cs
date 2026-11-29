@@ -11,7 +11,8 @@ namespace Gili
 {
     /// <summary>
     /// The Monitoring tab: FPS of the foreground game plus CPU, memory and network use.
-    /// Sampled once a second, and only while the tab is visible.
+    /// The full sample runs while the tab is visible; the FPS counter keeps running when the
+    /// collapsed notch may show it, so the priority order can switch to a game on its own.
     /// </summary>
     partial class IslandForm
     {
@@ -54,25 +55,53 @@ namespace Gili
         {
             statsTimer.Tick += delegate
             {
-                // Pinning Monitoring keeps the FPS summary live even when the island is collapsed.
-                bool pinned = PinnedPage == SystemPage;
-                if (!pinned && (!expanded || (page != SystemPage && !FullScreenSize)))
-                {
-                    statsTimer.Stop();
-                    statsPrimed = false;
-                    fps.Stop();
-                    return;
-                }
+                // The FPS counter also runs while the collapsed notch waits for a game: that is how
+                // the priority order can switch to FPS on its own. CPU/RAM/GPU are only needed while
+                // the Monitoring page is actually on screen.
+                if (!StatsWanted()) { StopStats(); return; }
+                string before = NotchWinner();
                 if (!fps.Running) fps.Start();
-                SampleStats();
+                if (MonitoringVisible()) SampleStats();
                 SampleFps();
-                Kick();
+                // Repaint when the chosen source changed, when the FPS number is on screen, or when
+                // the Monitoring page is open. The state watch also catches the media pause timeout.
+                string after = NotchWinner();
+                if (MonitoringVisible() || after == "fps" || after != before || DesiredView() != current) Kick();
             };
+        }
+
+        bool MonitoringVisible()
+        {
+            return expanded && (page == SystemPage || FullScreenSize);
+        }
+
+        /// <summary>True while the Monitoring page is open or the collapsed notch can show FPS.</summary>
+        bool StatsWanted()
+        {
+            if (MonitoringVisible()) return true;
+            foreach (string source in NotchOrder()) if (source == "fps") return true;
+            return false;
+        }
+
+        void StopStats()
+        {
+            if (statsTimer.Enabled) statsTimer.Stop();
+            statsPrimed = false;
+            fps.Stop();
+            gamePid = -1;
+            gameFps = gameAverage = 0;
+            gameFullscreen = false;
+            gameName = "";
+            frameStats = null;
+            fpsHistory.Clear();
+            otherGames.Clear();
+            Kick();
         }
 
         /// <summary>Called when the Monitoring tab becomes visible.</summary>
         void ResumeStats()
         {
+            if (!StatsWanted()) { StopStats(); return; }
             if (!statsTimer.Enabled)
             {
                 SampleStats(); // prime the counters so the first visible numbers are real
@@ -256,7 +285,7 @@ namespace Gili
         {
             get
             {
-                string m = MonitorMetric;
+                string m = SummaryFromPriority ? "fps" : MonitorMetric;
                 return (m == "fps" || m == "auto") && gamePid > 0 ? 14f : 12f;
             }
         }

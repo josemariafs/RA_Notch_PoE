@@ -66,7 +66,6 @@ namespace Gili
         MediaInfo mediaInfo = MediaInfo.None;
         bool mediaSeen;
         string pendingTrackToast;
-        DateTime pausedSinceUtc = DateTime.MinValue;
         float volume = 0.5f;
         bool muted, volumeKnown;
         bool hasBattery, onAc = true, powerKnown;
@@ -97,7 +96,9 @@ namespace Gili
         readonly Spring bubble = new Spring(0, 170, 17, 0.002f), opacity = new Spring(0, 160, 25, 0.002f);
         readonly Spring pageSpring = new Spring(0, 320, 32, 0.002f), volumeBar = new Spring(0.5f, 320, 30, 0.001f);
         readonly Spring topGap = new Spring(FloatGap, 380, 27, 0.02f);
+        readonly Spring slide = new Spring(0.5f, 300, 34, 0.0005f); // horizontal anchor, 0 = left, 1 = right
         readonly Spring agentScroll = new Spring(0, 320, 32, 0.002f);
+        Rectangle slideMonitor;
         Color bgColor;
         View current = View.Idle, previous = View.Idle;
         DateTime switchedUtc = DateTime.UtcNow, lastFrameUtc = DateTime.UtcNow;
@@ -251,7 +252,7 @@ namespace Gili
             StartHerdr();
             StartBrightness();
             StartStats();
-            if (PinnedPage == SystemPage) ResumeStats();
+            if (StatsWanted()) ResumeStats();
             UpdateGlass();
             MaybeRefreshWeather();
             MaybeRefreshIcal();
@@ -476,7 +477,8 @@ namespace Gili
             else
             {
                 canvasW = (int)Math.Ceiling(2 * (250 + Pad) * scale) + 4;
-                canvasH = (int)Math.Ceiling((FloatGap + 640 + Pad) * scale) + 4;
+                // Tall enough for the Settings page, which now also holds the notch priority list.
+                canvasH = (int)Math.Ceiling((FloatGap + 810 + Pad) * scale) + 4;
             }
             var bmi = new Native.BITMAPINFOHEADER();
             bmi.biSize = Marshal.SizeOf(typeof(Native.BITMAPINFOHEADER));
@@ -504,8 +506,9 @@ namespace Gili
 
         bool MediaVisible()
         {
-            if (!mediaInfo.Present) return false;
-            return mediaInfo.Playing || (DateTime.UtcNow - pausedSinceUtc).TotalSeconds < 120;
+            // Paused is not "now playing": the notch falls back to the next source in the priority
+            // list, and the track comes back the moment playback resumes.
+            return mediaInfo.Present && mediaInfo.Playing;
         }
 
         bool PrayerSoon()
@@ -522,11 +525,13 @@ namespace Gili
             if (expanded) return View.Expanded;
             if (toast != null) return toast.View;
             if ((AutoHide || SmartQuiet()) && !revealed) return View.Hint;
-            // A pinned tab is an explicit choice: it keeps its summary on screen even when
-            // something is playing. Without a pin, the media mini-player keeps its priority.
-            if (PinnedPage >= 0) return View.Pinned;
+            // A pinned tab is an explicit choice, except for the summaries the priority list drives
+            // (music, FPS, agents): those switch automatically so a game or a song takes over.
+            if (PinnedPage >= 0 && !PriorityManagedPage(PinnedPage)) return View.Pinned;
             if (SoonMeeting() != null) return View.MeetingSoon;
-            if (MediaVisible()) return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
+            string winner = NotchWinner();
+            if (winner == "media") return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
+            if (winner == "fps" || winner == "agents") return View.Pinned;
             return View.Idle;
         }
 
@@ -542,7 +547,12 @@ namespace Gili
             switch (v)
             {
                 case View.Idle: return new SizeF(IdleWidth(), 34);
-                case View.Media: return new SizeF(234 + PrivacyExtra() + UnreadExtra(), 36);
+                case View.Media:
+                {
+                    // Size the compact player to the title so long song names (and browser tabs) fit.
+                    float tw = Math.Max(paint.Measure(MediaTitle(), Theme.Semi(12.5f)), paint.Measure(MediaSubtitle(), Theme.Ui(10.5f)));
+                    return new SizeF(Math.Min(400, Math.Max(234, 90 + tw)) + PrivacyExtra() + UnreadExtra(), 36);
+                }
                 case View.Lyric: return new SizeF(LyricWidth(), 36);
                 case View.Timer: return new SizeF(214 + PrivacyExtra(), 36);
                 case View.PrayerSoon: return new SizeF(232 + PrivacyExtra(), 36);
@@ -629,7 +639,8 @@ namespace Gili
         bool SpringsMoving(DateTime now)
         {
             return !sw.Settled || !sh.Settled || !sr.Settled || !bubble.Settled || !opacity.Settled ||
-                   !pageSpring.Settled || !volumeBar.Settled || !topGap.Settled || !lyricScroll.Settled || !clipScroll.Settled || !notifScroll.Settled || !agendaScroll.Settled || !brightnessBar.Settled || !agentScroll.Settled || bgColor != TargetBg() ||
+                   !pageSpring.Settled || !volumeBar.Settled || !topGap.Settled || !lyricScroll.Settled || !clipScroll.Settled || !notifScroll.Settled || !agendaScroll.Settled || !brightnessBar.Settled || !agentScroll.Settled || !slide.Settled ||
+                   PrioritySlotsMoving() || bgColor != TargetBg() ||
                    (now - switchedUtc).TotalSeconds < 0.45 ||
                    (toast != null && (now - toast.Shown).TotalSeconds < 1.0);
         }
@@ -639,7 +650,8 @@ namespace Gili
             var now = DateTime.UtcNow;
             float dt = (float)Math.Min(0.05, Math.Max(0.001, (now - lastFrameUtc).TotalSeconds));
             lastFrameUtc = now;
-            sw.Step(dt); sh.Step(dt); sr.Step(dt); bubble.Step(dt); opacity.Step(dt); pageSpring.Step(dt); volumeBar.Step(dt); topGap.Step(dt); lyricScroll.Step(dt); clipScroll.Step(dt); notifScroll.Step(dt); agendaScroll.Step(dt); brightnessBar.Step(dt); agentScroll.Step(dt);
+            sw.Step(dt); sh.Step(dt); sr.Step(dt); bubble.Step(dt); opacity.Step(dt); pageSpring.Step(dt); volumeBar.Step(dt); topGap.Step(dt); lyricScroll.Step(dt); clipScroll.Step(dt); notifScroll.Step(dt); agendaScroll.Step(dt); brightnessBar.Step(dt); agentScroll.Step(dt); slide.Step(dt);
+            StepPrioritySlots(dt);
             bgColor = StepColor(bgColor, TargetBg(), dt);
             UpdateBands(dt, now);
             UpdateLyrics(now);
@@ -716,9 +728,13 @@ namespace Gili
             }
             // Horizontal anchor: left, centre or right. The padding keeps the shadow and notch ears on-screen.
             string position = NotchPosition;
-            if (position == "left") windowLeftPx = monitorPx.Left;
-            else if (position == "right") windowLeftPx = monitorPx.Right - pxW;
-            else windowLeftPx = monitorPx.Left + monitorPx.Width / 2 - pxW / 2; // needed while drawing (glass backdrop mapping)
+            // The anchor is animated so dragging the notch to another slot (or picking a position in
+            // Settings) glides it there instead of teleporting.
+            float anchor = position == "left" ? 0f : position == "right" ? 1f : 0.5f;
+            if (slideMonitor != monitorPx) { slideMonitor = monitorPx; slide.Snap(anchor); } // new monitor: no cross-screen glide
+            else slide.Target = anchor;
+            int slideSpan = Math.Max(0, monitorPx.Width - pxW);
+            windowLeftPx = monitorPx.Left + (int)Math.Round((slide.Settled ? anchor : slide.Value) * slideSpan);
             if (Environment.GetEnvironmentVariable("NOTCH_DEBUG_RECT") == "1" && lastRectDebug != windowLeftPx + "/" + pxW + "/" + scale + "/" + monitorPx)
             {
                 lastRectDebug = windowLeftPx + "/" + pxW + "/" + scale + "/" + monitorPx;
@@ -764,7 +780,7 @@ namespace Gili
                 if (!bubbleRect.IsEmpty)
                 {
                     if (glass)
-                        using (var circle = new GraphicsPath()) { circle.AddEllipse(bubbleRect); DrawGlass(circle, bubbleRect, bubbleR); }
+                        using (var circle = new GraphicsPath()) { circle.AddEllipse(bubbleRect); DrawGlass(circle, bubbleRect); }
                     else DrawBubbleShape(cy, bubbleX, bubbleR);
                 }
                 // Notch: the ears (concave fillets) grow in as the island reaches the screen edge, so it looks like it
@@ -772,7 +788,7 @@ namespace Gili
                 float ear = Notch && !PinOpen ? NotchEar * Ease.Clamp01(1 - gap / FloatGap) * (1 - Ease.Clamp01(hintness * 1.5f)) : 0;
                 using (var shape = ear > 0.5f ? Theme.NotchPath(shellRect, R, ear) : Theme.Round(shellRect, topR, R))
                 {
-                    if (glass) DrawGlass(shape, shellRect, R);
+                    if (glass) DrawGlass(shape, shellRect, ear);
                     else g.FillPath(paint.B(shellColor), shape);
                 }
             }
@@ -1005,6 +1021,11 @@ namespace Gili
         {
             base.OnMouseMove(e);
             if (videoRecording) return; // a stray cursor must not open or close panels mid-take
+            if (priorityDragId != null)
+            {
+                UpdatePriorityDrag((e.Y / scale - hitOrigin.Y) / Math.Max(0.01f, hitScale));
+                return;
+            }
             if (notchDragPending)
             {
                 if (!notchButtonDown)
@@ -1042,6 +1063,7 @@ namespace Gili
         {
             base.OnMouseLeave(e);
             if (videoRecording) return;
+            if (priorityDragId != null) return; // Capture keeps the drag alive outside the island
             if (pointerInside) PointerLeave();
         }
 
@@ -1054,6 +1076,15 @@ namespace Gili
             {
                 var p = new PointF(e.X / scale, e.Y / scale);
                 pressedId = HitAt(p);
+                // Dragging a row of the notch priority list reorders it; the list only exists in Settings.
+                if (expanded && page == SettingsPage && pressedId != null && pressedId.StartsWith("prio:", StringComparison.Ordinal))
+                {
+                    if (BeginPriorityDrag(pressedId.Substring(5), p.Y))
+                    {
+                        hoverId = null;
+                        return;
+                    }
+                }
                 ArmShelfDrag(pressedId, p);
                 // A press on empty notch space can become a drag: moving it snaps the island to the
                 // closest of the allowed anchors (monitor × left/centre/right).
@@ -1072,6 +1103,14 @@ namespace Gili
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            if (priorityDragId != null)
+            {
+                if (e.Button == MouseButtons.Left) DropPriorityRow();
+                else ResetPriorityDrag();
+                pressedId = null;
+                dragCandidate = null;
+                return;
+            }
             var p = new PointF(e.X / scale, e.Y / scale);
             if (e.Button == MouseButtons.Right)
             {
@@ -1114,6 +1153,7 @@ namespace Gili
         protected override void OnMouseCaptureChanged(EventArgs e)
         {
             base.OnMouseCaptureChanged(e);
+            if (priorityDragId != null && !Capture) ResetPriorityDrag();
             if (!Capture && (notchDragPending || notchDragging))
             {
                 bool wasDragging = notchDragging;
@@ -1207,8 +1247,6 @@ namespace Gili
         {
             if (mediaInfo.TrackKey.StartsWith("demo")) { demoSavedMedia = m; return; } // the demo restores it afterwards
             var prev = mediaInfo;
-            var now = DateTime.UtcNow;
-            if (prev.Playing && !m.Playing) pausedSinceUtc = now;
             // Short clips (YouTube ads, previews) should not announce themselves as a new song.
             bool shortClip = m.DurationMs > 0 && m.DurationMs < 31000;
             if (m.Present && m.TrackKey != prev.TrackKey && mediaSeen && m.Title.Length > 0 && !shortClip) pendingTrackToast = m.TrackKey;

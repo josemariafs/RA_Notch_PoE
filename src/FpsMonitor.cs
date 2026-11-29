@@ -229,6 +229,7 @@ namespace Gili
         IntPtr properties;
         Thread consumer;
         DateTime lastSample = DateTime.MinValue;
+        DateTime retryAfterUtc = DateTime.MinValue;
         volatile bool running;
         string error = "";
 
@@ -250,6 +251,7 @@ namespace Gili
         public void Start()
         {
             if (running && consumer != null && consumer.IsAlive) return;
+            if (DateTime.UtcNow < retryAfterUtc) return; // a failed session should not retry every second
             if (running) Stop();
             try
             {
@@ -257,12 +259,14 @@ namespace Gili
                 lock (sync) { frames.Clear(); names.Clear(); error = ""; }
                 framesSincePrune = 0;
                 lastSample = DateTime.UtcNow;
+                retryAfterUtc = DateTime.MinValue;
                 running = true;
             }
             catch (Exception ex)
             {
                 lock (sync) error = ex.Message;
                 Stop();
+                retryAfterUtc = DateTime.UtcNow.AddSeconds(30);
             }
         }
 

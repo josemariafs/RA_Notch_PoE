@@ -79,7 +79,7 @@ namespace Gili
 
         void PinnedText(out char icon, out Color accent, out string title, out string detail)
         {
-            int p = PinnedPage;
+            int p = SummaryPage;
             icon = Theme.IconPin;
             accent = Theme.DefaultAccent;
             title = "";
@@ -186,7 +186,7 @@ namespace Gili
             else if (p == SystemPage)
             {
                 icon = Theme.IconSystem;
-                string metric = MonitorMetric;
+                string metric = SummaryFromPriority ? "fps" : MonitorMetric;
                 if (metric == "auto") metric = gamePid > 0 ? "fps" : "auto";
                 switch (metric)
                 {
@@ -237,7 +237,7 @@ namespace Gili
         float PinnedWidth()
         {
             if (Minimal) return 44;
-            int p = PinnedPage;
+            int p = SummaryPage;
             char icon; Color accent; string title, detail;
             PinnedText(out icon, out accent, out title, out detail);
             if (p == SystemPage)
@@ -255,7 +255,7 @@ namespace Gili
 
         void DrawPinned(float w, float h)
         {
-            int p = PinnedPage;
+            int p = SummaryPage;
             if (p < 0) return;
             char icon; Color accent; string title, detail;
             PinnedText(out icon, out accent, out title, out detail);

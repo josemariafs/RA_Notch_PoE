@@ -29,7 +29,8 @@ namespace Gili
         {
             herdrAgents = list;
             herdrOnline = herdr.Online;
-            if (expanded && page == AgentsPage) Kick();
+            // The collapsed notch follows the agents too: a new job can switch the priority source.
+            Kick();
         }
 
         void OnHerdrAttention(HerdrAgent a, string kind)

@@ -215,9 +215,37 @@ namespace Gili
             float cy = h / 2;
             DrawCover(mediaInfo, new RectangleF(7, 6, h - 12, h - 12), 7);
             Color bars = mediaInfo.Playing ? mediaInfo.Accent : Theme.Faint;
-            DrawBars(w - 15 - PrivacyExtra(), cy, CompactBands, 3f, 2.4f, 16f, bars);
-            DrawUnreadBadge(w - 15 - PrivacyExtra() - 25 - 2, cy);
+            float right = w - 15 - PrivacyExtra();
+            float barsW = CompactBands.Length * 3f + (CompactBands.Length - 1) * 2.4f;
+            DrawBars(right, cy, CompactBands, 3f, 2.4f, 16f, bars);
+            DrawUnreadBadge(right - 25 - 2, cy);
             DrawPrivacyDot(w, cy);
+
+            // Without a lyric line the compact player still says what is playing: the song, or the
+            // title of the browser tab that is presenting media. The artist (or the player) goes below.
+            float x0 = 7 + (h - 12) + 9;
+            float x1 = right - (UnreadExtra() > 0 ? UnreadExtra() + 27 : barsW + 10);
+            float max = Math.Max(10, x1 - x0);
+            string title = MediaTitle();
+            string sub = MediaSubtitle();
+            bool two = sub.Length > 0;
+            paint.Text(title, Theme.Semi(12.5f), Theme.Text, x0, two ? cy - 7 : cy, max, StringAlignment.Near);
+            if (two) paint.Text(sub, Theme.Ui(10.5f), Theme.Sub, x0, cy + 8, max, StringAlignment.Near);
+        }
+
+        /// <summary>Song title, or the playing browser tab's title; the player name when the source has none.</summary>
+        string MediaTitle()
+        {
+            if (!string.IsNullOrEmpty(mediaInfo.Title)) return mediaInfo.Title;
+            return mediaInfo.App ?? "";
+        }
+
+        /// <summary>Artist below the title, or the player (Chrome, Edge…) when the source has none.</summary>
+        string MediaSubtitle()
+        {
+            if (!string.IsNullOrEmpty(mediaInfo.Artist)) return mediaInfo.Artist;
+            string app = mediaInfo.App ?? "";
+            return string.Equals(app, MediaTitle(), StringComparison.Ordinal) ? "" : app;
         }
 
         void DrawTimerCompact(float w, float h, DateTime now)
@@ -662,7 +690,7 @@ namespace Gili
                 case NotifPage: return 250;
                 case ClipboardPage: return 226;
                 case ShelfPage: return 232;
-                case SettingsPage: return 600;
+                case SettingsPage: return 772;
                 default: return 212;
             }
         }

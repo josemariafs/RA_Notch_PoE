@@ -59,16 +59,14 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   también su pestaña y su tarjeta de **Todo**. El autoinicio se guarda en `settings.ini` y
   se vuelve a crear si una limpieza externa borra la entrada de Windows.
 - **Pinear pestañas**: el icono de pin del panel fija la pestaña actual; con una
-  pestaña fijada, la isla colapsada muestra su resumen (música, tiempo,
-  estantería, notificaciones, portapapeles, agentes, Monitoring o el Asistente)
-  en lugar de la hora y el tiempo. La pestaña fijada tiene prioridad sobre la
-  vista de multimedia: aunque haya un vídeo o música reproduciéndose, la isla
-  muestra el resumen fijado. Sin pin, la multimedia sigue teniendo prioridad. Si
-  fijas **Notificaciones** y no hay ninguna, el resumen muestra la hora y el
-  tiempo. Clic en el resumen para abrir la pestaña. Un **segundo clic** en el pin
-  activa el **doble pin**: el panel se queda abierto y flotante (sin pegarse al
-  borde ni encogerse al apartar el ratón) y se recuerda al reiniciar. Un tercer
-  clic lo desactiva. El doble pin se marca con dos puntos junto al icono.
+  pestaña fijada, la isla colapsada muestra su resumen (tiempo, agenda,
+  estantería, notificaciones, portapapeles o el Asistente). **Música, Monitoring
+  y Agentes** quedan fuera del pin: siguen la **Prioridad del notch** (abajo), de
+  modo que se turnan solos. Clic en el resumen para abrir la pestaña. Un **segundo
+  clic** en el pin activa el **doble pin**: el panel se queda abierto y flotante
+  (sin pegarse al borde ni encogerse al apartar el ratón) y se recuerda al
+  reiniciar. Un tercer clic lo desactiva. El doble pin se marca con dos puntos
+  junto al icono.
 - **Modos del notch** (Ajustes → Modo del notch):
   - **Navegador**: notch normal en todas partes; línea fina *click-through* solo
     sobre navegadores.
@@ -77,6 +75,13 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   - **Siempre**: notch completo siempre, incluso sobre juegos.
   - **Reducido**: línea fina siempre hasta apoyar el ratón en el borde superior.
   La línea entera toma el color del estado de los agentes (ámbar/azul/verde/gris).
+- **Prioridad del notch** (Ajustes → Prioridad del notch): arrastra las filas para
+  decidir qué enseña la isla colapsada. Gana la primera fuente que tenga algo que
+  contar: **Multimedia**, **FPS del juego**, **Agentes Herdr** u **Hora y tiempo**
+  (siempre disponible, hace de reserva). Si suena música se ve la música; si
+  paras y un juego está presentando, saltan los FPS; si no hay juego pero un
+  agente trabaja, se ven los agentes; si no, la hora y el tiempo. Cada fila
+  muestra su estado actual (Sonando / Sin juego / 2 activos / Siempre).
 
 Lo específico de la versión original (horarios de rezo, Ramadán y pomodoro)
 queda fuera de la interfaz.

@@ -138,6 +138,11 @@ namespace Gili
                     smartChecked = false;
                     UpdateEdgeWatch();
                     break;
+                case "notch.order":
+                    // FPS is sampled only while the order needs it or Monitoring is open.
+                    if (StatsWanted()) ResumeStats();
+                    else StopStats();
+                    break;
             }
             SyncTabIndex();
             Kick();
@@ -250,6 +255,9 @@ namespace Gili
             y += 34;
             x = Toggle("tgNotifText", labelX, y, "Contenido", NotifContent, delegate { SetSetting("notif.content", !NotifContent); });
             Toggle("tgNotifAll", x + 6, y, "Todas", NotifAllApps, delegate { SetSetting("notif.all", !NotifAllApps); });
+
+            y += 40;
+            DrawNotchPriority(w, y);
         }
 
         void SettingLabel(string text, float x, float cy, bool enabled)

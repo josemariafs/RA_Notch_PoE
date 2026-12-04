@@ -66,6 +66,9 @@ namespace Gili
         MediaInfo mediaInfo = MediaInfo.None;
         bool mediaSeen;
         string pendingTrackToast;
+        string lastTrackToastKey;
+        DateTime lastTrackToastUtc = DateTime.MinValue;
+        const double TrackToastRepeatMinutes = 20;
         float volume = 0.5f;
         bool muted, volumeKnown;
         bool hasBattery, onAc = true, powerKnown;
@@ -1250,13 +1253,22 @@ namespace Gili
             // Short clips (YouTube ads, previews) should not announce themselves as a new song.
             bool shortClip = m.DurationMs > 0 && m.DurationMs < 31000;
             if (m.Present && m.TrackKey != prev.TrackKey && mediaSeen && m.Title.Length > 0 && !shortClip) pendingTrackToast = m.TrackKey;
+            if (!m.Present) pendingTrackToast = null; // a vanished session must not fire later
             mediaInfo = m;
             SyncLyricsTrack();
             if (m.Present) mediaSeen = true;
             if (pendingTrackToast != null && pendingTrackToast == m.TrackKey && m.Playing)
             {
                 pendingTrackToast = null;
-                if (!expanded) ShowToast(View.Track, 3.4, 1, false);
+                // A browser session that flaps in and out would otherwise announce the same track forever.
+                bool repeated = m.TrackKey == lastTrackToastKey && (DateTime.UtcNow - lastTrackToastUtc).TotalMinutes < TrackToastRepeatMinutes;
+                if (!expanded && !repeated && settings.GetBool("media.toast", true))
+                {
+                    lastTrackToastKey = m.TrackKey;
+                    lastTrackToastUtc = DateTime.UtcNow;
+                    Log.Write("track toast: " + m.App + " · " + (m.Artist.Length > 0 ? m.Artist + " - " : "") + m.Title);
+                    ShowToast(View.Track, 3.4, 1, false);
+                }
             }
             Kick();
         }

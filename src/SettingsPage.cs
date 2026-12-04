@@ -241,8 +241,10 @@ namespace Gili
             x = Toggle("tgViz", x, y, "Visualizer", settings.GetBool("visualizer", true),
                        delegate { SetSetting("visualizer", !settings.GetBool("visualizer", true)); });
             x = Toggle("tgLyrics", x + 6, y, "Letra", LyricsEnabled, delegate { SetSetting("lyrics", !LyricsEnabled); });
-            Toggle("tgHint", x + 6, y, "Línea guía", settings.GetBool("hintLine", true),
-                   delegate { SetSetting("hintLine", !settings.GetBool("hintLine", true)); });
+            x = Toggle("tgHint", x + 6, y, "Línea guía", settings.GetBool("hintLine", true),
+                       delegate { SetSetting("hintLine", !settings.GetBool("hintLine", true)); });
+            Toggle("tgTrackToast", x + 6, y, "Pista", settings.GetBool("media.toast", true),
+                   delegate { SetSetting("media.toast", !settings.GetBool("media.toast", true)); });
             y += 34;
             x = Toggle("tgAuto", labelX, y, "Autoinicio", autoStartCached, delegate { SetAutoStart(!autoStartCached); });
             x = Toggle("tgWeather", x + 6, y, "Tiempo", WeatherEnabled, delegate { SetSetting("weather", !WeatherEnabled); });

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -45,7 +46,10 @@ namespace Gili
         readonly Queue<Action<GlobalSystemMediaTransportControlsSession>> commands = new Queue<Action<GlobalSystemMediaTransportControlsSession>>();
         GlobalSystemMediaTransportControlsSessionManager manager;
         GlobalSystemMediaTransportControlsSession subscribed;
+        GlobalSystemMediaTransportControlsSession active;
         string trackKey;
+        string lastGhostApp;
+        DateTime lastGhostLogUtc;
         Bitmap cover;
         Color accent = Theme.DefaultAccent;
         long coverHash;
@@ -114,7 +118,7 @@ namespace Gili
                 }
                 try
                 {
-                    var s = manager.GetCurrentSession();
+                    var s = active ?? manager.GetCurrentSession();
                     if (s != null) cmd(s);
                 }
                 catch (Exception ex) { Log.Write("media command: " + ex.Message); }
@@ -148,7 +152,8 @@ namespace Gili
 
         void Refresh()
         {
-            var s = manager.GetCurrentSession();
+            var s = PickSession();
+            active = s;
             if (!ReferenceEquals(s, subscribed)) Subscribe(s);
 
             if (s == null)
@@ -159,9 +164,26 @@ namespace Gili
                 return;
             }
 
-            var props = Await(s.TryGetMediaPropertiesAsync());
-            var playback = s.GetPlaybackInfo();
-            var timeline = s.GetTimelineProperties();
+            GlobalSystemMediaTransportControlsSessionMediaProperties props;
+            GlobalSystemMediaTransportControlsSessionPlaybackInfo playback;
+            GlobalSystemMediaTransportControlsSessionTimelineProperties timeline;
+            try
+            {
+                props = Await(s.TryGetMediaPropertiesAsync());
+                playback = s.GetPlaybackInfo();
+                timeline = s.GetTimelineProperties();
+            }
+            catch (Exception ex)
+            {
+                // The session died between listing it and reading it. Treat it as gone instead of
+                // keeping the last track on screen forever.
+                Log.Write("media session lost: " + ex.Message);
+                active = null;
+                trackKey = null;
+                nextCoverTry = DateTime.MaxValue;
+                if (lastPresent) { lastPresent = false; Publish(MediaInfo.None); }
+                return;
+            }
             string app = FriendlyApp(s.SourceAppUserModelId);
             string title = props.Title ?? "";
             string artist = props.Artist ?? "";
@@ -343,6 +365,77 @@ namespace Gili
                 for (int i = 0; i < bytes.Length; i++) h = (h ^ bytes[i]) * 1099511628211L;
                 return h ^ bytes.Length;
             }
+        }
+
+        /// <summary>
+        /// The session to display. Windows sometimes keeps a "ghost" session from a browser that has already
+        /// exited (a tab or a crashed browser still shows up in the media overlay). When the session's process
+        /// is gone it is dropped, and a live session is used instead, so the island does not announce music
+        /// nobody is playing.
+        /// </summary>
+        GlobalSystemMediaTransportControlsSession PickSession()
+        {
+            GlobalSystemMediaTransportControlsSession current = null;
+            try { current = manager.GetCurrentSession(); }
+            catch (Exception ex) { Log.Write("media current: " + ex.Message); }
+
+            if (current != null && SourceAlive(current.SourceAppUserModelId)) return current;
+
+            if (current != null)
+            {
+                string id = current.SourceAppUserModelId ?? "";
+                var now = DateTime.UtcNow;
+                if (id != lastGhostApp || (now - lastGhostLogUtc).TotalMinutes >= 10)
+                {
+                    Log.Write("media: ignored ghost session " + id);
+                    lastGhostApp = id;
+                    lastGhostLogUtc = now;
+                }
+            }
+
+            GlobalSystemMediaTransportControlsSession paused = null;
+            try
+            {
+                foreach (var candidate in manager.GetSessions())
+                {
+                    if (ReferenceEquals(candidate, current) || !SourceAlive(candidate.SourceAppUserModelId)) continue;
+                    if (candidate.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                        return candidate;
+                    if (paused == null) paused = candidate;
+                }
+            }
+            catch (Exception ex) { Log.Write("media sessions: " + ex.Message); }
+            return paused;
+        }
+
+        /// <summary>
+        /// Browsers are the usual source of leftover sessions, so their process is checked before trusting
+        /// what Windows reports. Other players are assumed alive: packaged apps do not map cleanly to an exe.
+        /// </summary>
+        static bool SourceAlive(string appId)
+        {
+            string[] names = BrowserProcessNames(appId);
+            if (names == null) return true; // unknown app: trust the system
+            try
+            {
+                foreach (string name in names)
+                    if (Process.GetProcessesByName(name).Length > 0) return true;
+                return false;
+            }
+            catch { return true; } // no permission to enumerate: never hide real music
+        }
+
+        static string[] BrowserProcessNames(string appId)
+        {
+            if (string.IsNullOrEmpty(appId)) return null;
+            string l = appId.ToLowerInvariant();
+            if (l.Contains("chrome")) return new[] { "chrome" };
+            if (l.Contains("msedge")) return new[] { "msedge" };
+            if (l.Contains("firefox")) return new[] { "firefox" };
+            if (l.Contains("brave")) return new[] { "brave" };
+            if (l.Contains("opera")) return new[] { "opera" };
+            if (l.Contains("vivaldi")) return new[] { "vivaldi" };
+            return null;
         }
 
         static string FriendlyApp(string id)

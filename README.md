@@ -54,7 +54,8 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 - **Portapapeles**: historial de texto, imágenes y archivos.
 - **Ajustes** en español: tema, forma, **posición del notch (izquierda, centro o
   derecha)**, tamaño, **tipografía (Segoe UI Variable, Inter o Titillium Web)**,
-  visualizador, letra, autoinicio, agentes, notificaciones y más. Al desactivar
+  visualizador, letra, **aviso de pista**, autoinicio, agentes, notificaciones
+  y más. Al desactivar
   Tiempo, Agenda, Estantería, Portapapeles, Agentes o Avisos desaparecen
   también su pestaña y su tarjeta de **Todo**. El autoinicio se guarda en `settings.ini` y
   se vuelve a crear si una limpieza externa borra la entrada de Windows.

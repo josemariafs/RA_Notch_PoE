@@ -132,9 +132,6 @@ namespace Gili
         /// <summary>Draws the list. Called at the bottom of the Settings page.</summary>
         void DrawNotchPriority(float w, float y)
         {
-            SettingLabel("Prioridad del notch", PriorityRowX, y, true);
-            paint.TextRight("Arrastra para ordenar", Theme.Ui(10.5f), Theme.Faint, w - PriorityRowX, y);
-            y += 20;
             priorityListTop = y;
 
             string[] order = NotchOrder();

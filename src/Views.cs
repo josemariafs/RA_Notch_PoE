@@ -673,7 +673,7 @@ namespace Gili
             g.Restore(shifted);
         }
 
-        static int PageHeight(int p)
+        int PageHeight(int p)
         {
             switch (p)
             {
@@ -685,7 +685,7 @@ namespace Gili
                 case NotifPage: return 250;
                 case ClipboardPage: return 226;
                 case ShelfPage: return 232;
-                case SettingsPage: return 886;
+                case SettingsPage: return SettingsPageHeight();
                 default: return 212;
             }
         }

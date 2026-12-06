@@ -155,30 +155,134 @@ namespace Gili
             Kick();
         }
 
+        static readonly string[] SettingsSections = { "general", "music", "weather", "agenda", "shelf", "notifs", "clipboard", "ranking", "monitor", "priority" };
+        static readonly string[] SettingsTitles = { "General", "Música", "Tiempo", "Agenda", "Estantería", "Notificaciones", "Portapapeles", "Ranking PoE", "Monitoring", "Prioridad del notch" };
+        static readonly string[] SettingsSubtitles = { "Apariencia y notch", "Visualizer, letra y pista", "Activar el tiempo", "Activar la agenda", "Activar la estantería", "Avisos y contenido", "Activar el historial", "Juego, ligas y guild", "Sin ajustes propios", "Arrastra para ordenar" };
+        const float SettingsTop = 62f, SectionHeaderH = 34f, SectionHeaderGap = 6f, SectionContentGap = 6f;
+
+        string settingsSection;
+        bool settingsSectionLoaded;
+        const string DefaultSettingsSection = "general";
+
+        string SettingsSection
+        {
+            get
+            {
+                if (!settingsSectionLoaded)
+                {
+                    string value = settings.Get("settings.section", DefaultSettingsSection);
+                    if (value == "none") value = "";
+                    else if (value.Length == 0) value = DefaultSettingsSection;
+                    settingsSection = value;
+                    settingsSectionLoaded = true;
+                }
+                return settingsSection;
+            }
+        }
+
+        void ToggleSettingsSection(string key)
+        {
+            settingsSection = SettingsSection == key ? "" : key;
+            settingsSectionLoaded = true;
+            settings.Set("settings.section", settingsSection.Length == 0 ? "none" : settingsSection);
+            settings.Save();
+            Kick();
+        }
+
         void DrawSettingsPage(float w, float h)
         {
+            float y = SettingsTop;
+            for (int i = 0; i < SettingsSections.Length; i++)
+            {
+                string key = SettingsSections[i];
+                bool open = SettingsSection == key;
+                DrawSettingsHeader(key, SettingsTitles[i], SettingsSubtitles[i], y, w, open);
+                y += SectionHeaderH + SectionHeaderGap;
+                if (open)
+                {
+                    DrawSettingsContent(key, y, w);
+                    y += SettingsContentHeight(key) + SectionContentGap;
+                }
+            }
+        }
+
+        void DrawSettingsHeader(string key, string title, string subtitle, float y, float w, bool open)
+        {
+            string id = "sec:" + key;
+            var row = new RectangleF(14, y, w - 28, SectionHeaderH);
+            Color fill = open ? Theme.WithAlpha(Theme.DefaultAccent, 0.18f)
+                              : Hover(id) ? Theme.FillHover : Theme.Fill;
+            paint.FillRound(row, 12, fill);
+            paint.Text(open ? "▾" : "▸", Theme.Semi(12f), open ? Theme.Text : Theme.Sub,
+                       row.X + 12, y + SectionHeaderH / 2);
+            paint.Text(title, Theme.Semi(12f), open ? Theme.Text : Theme.Sub,
+                       row.X + 30, y + SectionHeaderH / 2);
+            paint.TextRight(subtitle, Theme.Ui(10.5f), Theme.Faint, row.Right - 12, y + SectionHeaderH / 2);
+            AddHit(row, id, delegate { ToggleSettingsSection(key); });
+        }
+
+        void DrawSettingsContent(string key, float y, float w)
+        {
+            if (key == "general") DrawGeneralSettings(y, w);
+            else if (key == "music") DrawMusicSettings(y);
+            else if (key == "weather") DrawWeatherSettings(y);
+            else if (key == "agenda") DrawAgendaSettings(y);
+            else if (key == "shelf") DrawShelfSettings(y);
+            else if (key == "notifs") DrawNotifSettings(y);
+            else if (key == "clipboard") DrawClipboardSettings(y);
+            else if (key == "ranking") DrawRankingSettings(y, w);
+            else if (key == "monitor") DrawMonitorSettings(y);
+            else if (key == "priority") DrawNotchPriority(w, y + 6);
+        }
+
+        int SettingsContentHeight(string key)
+        {
+            switch (key)
+            {
+                case "general": return 454;
+                case "notifs": return 80;
+                case "ranking": return 158;
+                case "priority": return 126;
+                default: return 40;
+            }
+        }
+
+        int SettingsPageHeight()
+        {
+            float h = SettingsTop;
+            for (int i = 0; i < SettingsSections.Length; i++)
+            {
+                h += SectionHeaderH + SectionHeaderGap;
+                if (SettingsSection == SettingsSections[i])
+                    h += SettingsContentHeight(SettingsSections[i]) + SectionContentGap;
+            }
+            return (int)Math.Ceiling(h + 12);
+        }
+
+        void DrawGeneralSettings(float y, float w)
+        {
             const float labelX = 18, controlX = 132;
-            float y = 62;
+            float cy = y + 6;
 
-            SettingLabel("Apariencia", labelX, y, true);
-            Segmented("display", controlX, y, new[] { "Siempre visible", "Ocultar solo" }, AutoHide ? 1 : 0, true,
+            SettingLabel("Apariencia", labelX, cy, true);
+            Segmented("display", controlX, cy, new[] { "Siempre visible", "Ocultar solo" }, AutoHide ? 1 : 0, true,
                       i => SetSetting("display", i == 1 ? "auto" : "always"));
+            cy += 38;
 
-            y += 38;
             int delayIndex = 0;
             for (int i = 0; i < RevealDelays.Length; i++)
                 if (Math.Abs(RevealDelays[i] - RevealDelayMs) < Math.Abs(RevealDelays[delayIndex] - RevealDelayMs)) delayIndex = i;
-            SettingLabel("Mostrar tras", labelX, y, AutoHide);
-            Segmented("delay", controlX, y, new[] { "0,5 s", "1 s", "2 s", "3 s" }, delayIndex, AutoHide,
+            SettingLabel("Mostrar tras", labelX, cy, AutoHide);
+            Segmented("delay", controlX, cy, new[] { "0,5 s", "1 s", "2 s", "3 s" }, delayIndex, AutoHide,
                       i => SetSetting("revealDelay", RevealDelays[i]));
+            cy += 38;
 
-            y += 38;
-            SettingLabel("Abrir panel", labelX, y, true);
-            Segmented("open", controlX, y, new[] { "Al pasar", "Clic" }, settings.Get("open", "hover") == "click" ? 1 : 0, true,
+            SettingLabel("Abrir panel", labelX, cy, true);
+            Segmented("open", controlX, cy, new[] { "Al pasar", "Clic" }, settings.Get("open", "hover") == "click" ? 1 : 0, true,
                       i => SetSetting("open", i == 1 ? "click" : "hover"));
+            cy += 38;
 
-            y += 38;
-            SettingLabel("Tema", labelX, y, true);
+            SettingLabel("Tema", labelX, cy, true);
             string theme = settings.Get("theme", "hitam");
             int themeIndex = Math.Max(0, Array.IndexOf(Theme.Names, theme));
             for (int i = 0; i < Theme.Names.Length; i++)
@@ -186,34 +290,34 @@ namespace Gili
                 int k = i;
                 float sx = controlX + 13 + i * 30;
                 string id = "theme" + i;
-                if (i == themeIndex) paint.FillCircle(sx, y, 14.5f, Theme.Text);
-                else if (Hover(id)) paint.FillCircle(sx, y, 14.5f, Theme.Faint);
-                paint.FillCircle(sx, y, 12.5f, i == themeIndex ? bgColor : Theme.Bg);
-                DrawSwatch(i, sx, y, 10.5f);
-                AddHit(new RectangleF(sx - 14, y - 14, 28, 28), id, delegate { SetSetting("theme", Theme.Names[k]); });
+                if (i == themeIndex) paint.FillCircle(sx, cy, 14.5f, Theme.Text);
+                else if (Hover(id)) paint.FillCircle(sx, cy, 14.5f, Theme.Faint);
+                paint.FillCircle(sx, cy, 12.5f, i == themeIndex ? bgColor : Theme.Bg);
+                DrawSwatch(i, sx, cy, 10.5f);
+                AddHit(new RectangleF(sx - 14, cy - 14, 28, 28), id, delegate { SetSetting("theme", Theme.Names[k]); });
             }
-            paint.Text(Theme.Labels[themeIndex], Theme.Ui(12f), Theme.Sub, controlX + Theme.Names.Length * 30 + 6, y);
+            paint.Text(Theme.Labels[themeIndex], Theme.Ui(12f), Theme.Sub, controlX + Theme.Names.Length * 30 + 6, cy);
+            cy += 38;
 
-            y += 38;
-            SettingLabel("Forma", labelX, y, true);
-            Segmented("shape", controlX, y, new[] { "Flotante", "Notch", "Minimal" }, Minimal ? 2 : Notch ? 1 : 0, true,
+            SettingLabel("Forma", labelX, cy, true);
+            Segmented("shape", controlX, cy, new[] { "Flotante", "Notch", "Minimal" }, Minimal ? 2 : Notch ? 1 : 0, true,
                       i => SetSetting("shape", i == 2 ? "minimal" : i == 1 ? "notch" : "float"));
+            cy += 38;
 
-            y += 38;
-            SettingLabel("Posición", labelX, y, true);
+            SettingLabel("Posición", labelX, cy, true);
             string position = settings.Get("position", "center");
             int positionIndex = position == "left" ? 0 : position == "right" ? 2 : 1;
-            Segmented("position", controlX, y, new[] { "Izquierda", "Centro", "Derecha" }, positionIndex, true,
+            Segmented("position", controlX, cy, new[] { "Izquierda", "Centro", "Derecha" }, positionIndex, true,
                       i => SetSetting("position", i == 0 ? "left" : i == 2 ? "right" : "center"));
+            cy += 38;
 
-            y += 38;
-            SettingLabel("Tamaño", labelX, y, true);
+            SettingLabel("Tamaño", labelX, cy, true);
             string size = settings.Get("size", "m");
-            Segmented("size", controlX, y, new[] { "S", "M", "L", "FullScreen" },
+            Segmented("size", controlX, cy, new[] { "S", "M", "L", "FullScreen" },
                       size == "s" ? 0 : size == "l" ? 2 : size == "full" ? 3 : 1, true,
                       i => SetSetting("size", i == 0 ? "s" : i == 2 ? "l" : i == 3 ? "full" : "m"));
+            cy += 38;
 
-            y += 38;
             var screens = Monitors();
             int monIndex = SelectedMonitorIndex();
             var monLabels = new string[screens.Length];
@@ -222,75 +326,110 @@ namespace Gili
                 int n = MonitorNumber(screens[i]);
                 monLabels[i] = n > 0 ? n.ToString() : (i + 1).ToString();
             }
-            SettingLabel("Pantalla", labelX, y, screens.Length > 1);
-            float monEnd = Segmented("monitor", controlX, y, monLabels, monIndex, screens.Length > 1,
+            SettingLabel("Pantalla", labelX, cy, screens.Length > 1);
+            float monEnd = Segmented("monitor", controlX, cy, monLabels, monIndex, screens.Length > 1,
                                      i => SetSetting("monitor", screens[i].DeviceName));
             var chosenScreen = screens[monIndex];
             paint.Text(chosenScreen.Bounds.Width + "×" + chosenScreen.Bounds.Height + (chosenScreen.Primary ? " · principal" : ""),
-                       Theme.Ui(11f), Theme.Faint, monEnd + 12, y);
+                       Theme.Ui(11f), Theme.Faint, monEnd + 12, cy);
+            cy += 38;
 
-            y += 38;
-            SettingLabel("Fuente", labelX, y, true);
+            SettingLabel("Fuente", labelX, cy, true);
             string fontName = settings.Get("font", "segoe");
             int fontIndex = Math.Max(0, Array.IndexOf(Theme.FontNames, fontName));
-            Segmented("font", controlX, y, Theme.FontLabels, fontIndex, true,
+            Segmented("font", controlX, cy, Theme.FontLabels, fontIndex, true,
                       i => SetSetting("font", Theme.FontNames[i]));
+            cy += 38;
 
-            y += 38;
-            SettingLabel("Modo del notch", labelX, y, true);
-            y += 24;
+            SettingLabel("Modo del notch", labelX, cy, true);
+            cy += 24;
             int profileIndex = Math.Max(0, Array.IndexOf(ProfileKeys, NotchProfile));
-            Segmented("profile", labelX, y, ProfileLabels, profileIndex, true,
+            Segmented("profile", labelX, cy, ProfileLabels, profileIndex, true,
                       i => SetSetting("smart.profile", ProfileKeys[i]));
+            cy += 38;
 
-            y += 38;
-            SettingLabel("Juego", labelX, y, true);
-            Segmented("poegame", controlX, y, new[] { "PoE 2", "PoE 1" }, guild.Poe1 ? 1 : 0, true,
+            float x = labelX;
+            x = Toggle("tgAuto", x, cy, "Autoinicio", autoStartCached, delegate { SetAutoStart(!autoStartCached); });
+            Toggle("tgHint", x + 6, cy, "Línea guía", settings.GetBool("hintLine", true),
+                   delegate { SetSetting("hintLine", !settings.GetBool("hintLine", true)); });
+        }
+
+        void DrawMusicSettings(float y)
+        {
+            float cy = y + 6;
+            float x = 18;
+            x = Toggle("tgViz", x, cy, "Visualizer", settings.GetBool("visualizer", true),
+                       delegate { SetSetting("visualizer", !settings.GetBool("visualizer", true)); });
+            x = Toggle("tgLyrics", x + 6, cy, "Letra", LyricsEnabled, delegate { SetSetting("lyrics", !LyricsEnabled); });
+            Toggle("tgTrackToast", x + 6, cy, "Pista", settings.GetBool("media.toast", true),
+                   delegate { SetSetting("media.toast", !settings.GetBool("media.toast", true)); });
+        }
+
+        void DrawWeatherSettings(float y)
+        {
+            Toggle("tgWeather", 18, y + 6, "Tiempo", WeatherEnabled, delegate { SetSetting("weather", !WeatherEnabled); });
+        }
+
+        void DrawAgendaSettings(float y)
+        {
+            Toggle("tgAgenda", 18, y + 6, "Agenda", AgendaEnabled, delegate { SetSetting("agenda.enabled", !AgendaEnabled); });
+        }
+
+        void DrawShelfSettings(float y)
+        {
+            Toggle("tgShelf", 18, y + 6, "Estantería", ShelfEnabled, delegate { SetSetting("shelf.enabled", !ShelfEnabled); });
+        }
+
+        void DrawClipboardSettings(float y)
+        {
+            Toggle("tgClip", 18, y + 6, "Portapapeles", ClipboardEnabled, delegate { SetSetting("clipboard", !ClipboardEnabled); });
+        }
+
+        void DrawNotifSettings(float y)
+        {
+            float cy = y + 6;
+            Toggle("tgNotif", 18, cy, "Avisos", NotifEnabled, delegate { SetSetting("notif", !NotifEnabled); });
+            cy += 34;
+            float x = Toggle("tgNotifText", 18, cy, "Contenido", NotifContent, delegate { SetSetting("notif.content", !NotifContent); });
+            Toggle("tgNotifAll", x + 6, cy, "Todas", NotifAllApps, delegate { SetSetting("notif.all", !NotifAllApps); });
+        }
+
+        void DrawRankingSettings(float y, float w)
+        {
+            const float labelX = 18, controlX = 132;
+            float cy = y + 6;
+
+            SettingLabel("Juego", labelX, cy, true);
+            Segmented("poegame", controlX, cy, new[] { "PoE 2", "PoE 1" }, guild.Poe1 ? 1 : 0, true,
                       i => SetSetting("poe.game", i == 1 ? "poe1" : "poe2"));
+            cy += 38;
 
-            y += 38;
-            SettingLabel(guild.Poe1 ? "Liga PoE 1" : "Liga PoE 2", labelX, y, true);
-            LeaguePicker("poe2league", controlX, y, GuildLeagueMask, delegate(int i)
+            SettingLabel(guild.Poe1 ? "Liga PoE 1" : "Liga PoE 2", labelX, cy, true);
+            LeaguePicker("poe2league", controlX, cy, GuildLeagueMask, delegate(int i)
             {
                 int next = GuildLeagueMask ^ (1 << i);
                 if (next != 0) SetSetting(guild.Poe1 ? "poe1.leagues" : "poe2.leagues", next);
             });
+            cy += 38;
 
-            y += 38;
-            SettingLabel(guild.Poe1 ? "Guild PoE 1" : "Guild PoE 2", labelX, y, true);
-            var guildBtn = new RectangleF(controlX, y - 13, 94, 26);
+            SettingLabel(guild.Poe1 ? "Guild PoE 1" : "Guild PoE 2", labelX, cy, true);
+            var guildBtn = new RectangleF(controlX, cy - 13, 94, 26);
             paint.FillRound(guildBtn, 13, Hover("poe2guild") ? Theme.FillHover : Theme.Fill);
-            paint.TextCenter("Configurar", Theme.Semi(11.5f), Theme.Text, guildBtn.X + guildBtn.Width / 2, y);
+            paint.TextCenter("Configurar", Theme.Semi(11.5f), Theme.Text, guildBtn.X + guildBtn.Width / 2, cy);
             AddHit(guildBtn, "poe2guild", delegate { OpenGuildConfig(); });
             Color rosterColor = GuildRoster.Status(guild.Poe1).IndexOf("caducada", StringComparison.OrdinalIgnoreCase) >= 0
                 ? Theme.Orange : Theme.Faint;
             paint.Text(GuildRoster.Name(guild.Poe1) + " · " + GuildRoster.Status(guild.Poe1), Theme.Ui(10.5f), rosterColor,
-                       guildBtn.Right + 10, y, w - guildBtn.Right - 28, StringAlignment.Near);
+                       guildBtn.Right + 10, cy, w - guildBtn.Right - 28, StringAlignment.Near);
+            cy += 38;
 
-            y += 42;
-            float x = labelX;
-            x = Toggle("tgViz", x, y, "Visualizer", settings.GetBool("visualizer", true),
-                       delegate { SetSetting("visualizer", !settings.GetBool("visualizer", true)); });
-            x = Toggle("tgLyrics", x + 6, y, "Letra", LyricsEnabled, delegate { SetSetting("lyrics", !LyricsEnabled); });
-            x = Toggle("tgHint", x + 6, y, "Línea guía", settings.GetBool("hintLine", true),
-                       delegate { SetSetting("hintLine", !settings.GetBool("hintLine", true)); });
-            Toggle("tgTrackToast", x + 6, y, "Pista", settings.GetBool("media.toast", true),
-                   delegate { SetSetting("media.toast", !settings.GetBool("media.toast", true)); });
-            y += 34;
-            x = Toggle("tgAuto", labelX, y, "Autoinicio", autoStartCached, delegate { SetAutoStart(!autoStartCached); });
-            x = Toggle("tgWeather", x + 6, y, "Tiempo", WeatherEnabled, delegate { SetSetting("weather", !WeatherEnabled); });
-            Toggle("tgClip", x + 6, y, "Portapapeles", ClipboardEnabled, delegate { SetSetting("clipboard", !ClipboardEnabled); });
-            y += 34;
-            x = Toggle("tgGuild", labelX, y, "Ranking", GuildEnabled, delegate { SetSetting("poe2.enabled", !GuildEnabled); });
-            x = Toggle("tgNotif", x + 6, y, "Avisos", NotifEnabled, delegate { SetSetting("notif", !NotifEnabled); });
-            x = Toggle("tgShelf", x + 6, y, "Estantería", ShelfEnabled, delegate { SetSetting("shelf.enabled", !ShelfEnabled); });
-            Toggle("tgAgenda", x + 6, y, "Agenda", AgendaEnabled, delegate { SetSetting("agenda.enabled", !AgendaEnabled); });
-            y += 34;
-            x = Toggle("tgNotifText", labelX, y, "Contenido", NotifContent, delegate { SetSetting("notif.content", !NotifContent); });
-            Toggle("tgNotifAll", x + 6, y, "Todas", NotifAllApps, delegate { SetSetting("notif.all", !NotifAllApps); });
+            Toggle("tgGuild", labelX, cy, "Ranking", GuildEnabled, delegate { SetSetting("poe2.enabled", !GuildEnabled); });
+        }
 
-            y += 40;
-            DrawNotchPriority(w, y);
+        void DrawMonitorSettings(float y)
+        {
+            paint.Text("La métrica se elige dentro de la pestaña Monitoring.", Theme.Ui(10.5f), Theme.Faint,
+                       18, y + 6, 404, StringAlignment.Near);
         }
 
         void SettingLabel(string text, float x, float cy, bool enabled)

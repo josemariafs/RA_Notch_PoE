@@ -275,13 +275,15 @@ namespace Gili
                 start.Tick += delegate { start.Stop(); start.Dispose(); StartDemo(); };
                 start.Start();
             }
-            else if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOTCH_PAGE")))
+            else if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOTCH_PAGE")) ||
+                     Array.IndexOf(Environment.GetCommandLineArgs(), "--settings") > 0)
             {
                 var start = new WinTimer { Interval = 900 };
                 start.Tick += delegate
                 {
                     start.Stop(); start.Dispose();
                     string p = (Environment.GetEnvironmentVariable("NOTCH_PAGE") ?? "").ToLowerInvariant();
+                    if (p.Length == 0) p = "settings";
                     int id = p == "guild" || p == "poe2" || p == "ranking" || p == "agentes" ? GuildPage
                            : p == "weather" || p == "clima" ? WeatherPage
                            : p == "agenda" || p == "calendar" || p == "calendario" ? AgendaPage

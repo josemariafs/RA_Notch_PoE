@@ -42,7 +42,10 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 - **Ajustes** en español: tema, forma, **posición del notch (izquierda, centro o
   derecha)**, tamaño, **tipografía (Segoe UI Variable, Inter o Titillium Web)**,
   visualizador, letra, **aviso de pista**, autoinicio, ranking, notificaciones
-  y más. Al desactivar
+  y más. Está organizado en **acordeones por pestaña** (General, Música, Tiempo,
+  Agenda, Estantería, Notificaciones, Portapapeles, Ranking PoE, Monitoring y
+  Prioridad del notch), con las opciones de cada pestaña dentro de su bloque.
+  Al desactivar
   Tiempo, Agenda, Estantería, Portapapeles, Ranking o Avisos desaparecen
   también su pestaña y su tarjeta de **Todo**. El autoinicio se guarda en `settings.ini` y
   se vuelve a crear si una limpieza externa borra la entrada de Windows.

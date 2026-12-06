@@ -149,11 +149,11 @@ namespace Gili
             }
             else if (p == GuildPage)
             {
-                // The notch shows the game's FPS; clicking it opens the guild ranking.
+                // Only the FPS value: no icon and no "Ranking PoE2" line in the notch.
                 icon = Theme.IconSystem;
                 accent = gamePid > 0 ? FpsColor(gameFps) : Theme.Sub;
                 title = gamePid > 0 ? ((int)Math.Round(gameFps)) + " FPS" : "Sin juego";
-                detail = "Ranking PoE2";
+                detail = "";
             }
             else if (p == SystemPage)
             {
@@ -220,6 +220,12 @@ namespace Gili
                 float extra = face ? 24f : 0f;
                 return Math.Min(360, Math.Max(86 + extra, sw + 28 + extra));
             }
+            if (p == GuildPage)
+            {
+                // Only the FPS: no icon, no detail.
+                float sw = paint.Measure(title, Theme.Semi(MonitorTitleSize));
+                return Math.Min(360, Math.Max(86, sw + 28));
+            }
             float tw = paint.Measure(title, Theme.Semi(12.5f));
             float dw = paint.Measure(detail, Theme.Ui(11f));
             return Math.Min(360, Math.Max(150, 40 + Math.Max(tw, dw) + 16));
@@ -259,6 +265,13 @@ namespace Gili
                                      jitterFace ? cx - 4 : cx, cy - 4);
                     paint.TextCenter(label, Theme.Ui(6.5f), Theme.Sub, cx, cy + 10);
                     if (jitterFace) DrawMoodFace(new RectangleF(cx + 8, cy - 12, 11, 11), JitterMood(frameStats.JitterMs));
+                }
+                else if (p == GuildPage)
+                {
+                    // Minimal shape: only the number (no icon, no "Ranking PoE2").
+                    string number = title;
+                    if (number.EndsWith(" FPS", StringComparison.Ordinal)) number = number.Substring(0, number.Length - 4);
+                    paint.TextCenter(number, Theme.Semi(number.Length <= 3 ? 13.5f : 9.5f), accent, cx, cy);
                 }
                 else
                 {
@@ -301,6 +314,11 @@ namespace Gili
                     x += 24f;
                 }
                 paint.Text(title, Theme.Semi(MonitorTitleSize), accent, x, cy, w - x, StringAlignment.Near);
+            }
+            else if (p == GuildPage)
+            {
+                // Only the FPS value, centred: no icon and no detail line.
+                paint.TextCenter(title, Theme.Semi(MonitorTitleSize), accent, w / 2, cy);
             }
             else
             {

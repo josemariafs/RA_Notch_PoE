@@ -102,14 +102,14 @@ namespace Gili
             return -1;
         }
 
-        /// <summary>Colour code: blue SC, light blue SSF, yellow HC, orange SSF HC.</summary>
+        /// <summary>Colour code: blue SC, green SSF, yellow HC, orange SSF HC.</summary>
         public static Color ColorFor(int index)
         {
             switch (Clamp(index))
             {
                 case 0: return Color.FromArgb(255, 74, 158, 255);
                 case 1: return Color.FromArgb(255, 235, 199, 94);
-                case 2: return Color.FromArgb(255, 92, 205, 240);
+                case 2: return Color.FromArgb(255, 92, 214, 132);
                 default: return Color.FromArgb(255, 240, 140, 60);
             }
         }

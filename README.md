@@ -13,7 +13,7 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   **Hardcore**, **SSF** y/o **SSF HC**, selección múltiple). Los datos salen de
   [poe.ninja](https://poe.ninja) cada 5 minutos: refresca la lista visible y rota
   unas pocas cuentas más para no saturar. Cada personaje lleva el color de su
-  liga (azul SC, celeste SSF, amarillo HC, naranja SSF HC). Clic en una fila para
+  liga (azul SC, verde SSF, amarillo HC, naranja SSF HC). Clic en una fila para
   abrir el personaje en poe.ninja.
 - **Monitoring**: FPS real del juego o app que tengas en primer plano, con
   gráfica de los últimos 60 s, tiempo de fotograma, media, **1% low**, **0,1%
@@ -113,7 +113,7 @@ El icono de la app está en `assets/notch.ico`; se puede regenerar con
 
 - Las ligas se eligen en **Ajustes → Liga PoE2** con selección múltiple:
   Softcore, Hardcore, SSF y SSF HC. El ranking combina todas las seleccionadas,
-  ordena por nivel y colorea cada personaje (azul SC, celeste SSF, amarillo HC,
+  ordena por nivel y colorea cada personaje (azul SC, verde SSF, amarillo HC,
   naranja SSF HC). El selector se adapta a la temporada actual resolviendo el
   slug de la liga desde poe.ninja.
 - La primera ejecución recorre el roster y guarda todos los personajes públicos

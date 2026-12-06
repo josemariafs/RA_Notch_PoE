@@ -563,6 +563,7 @@ namespace Gili
             {
                 foreach (var pair in cache.Accounts)
                 {
+                    if (pair.Value == null || pair.Value.Characters == null) continue;
                     GuildCharacter best = null;
                     foreach (var c in pair.Value.Characters)
                     {

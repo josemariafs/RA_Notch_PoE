@@ -50,7 +50,7 @@ namespace Gili
 
                 float radius = 10f + 8f * Math.Min(1f, fit);
                 paint.FillRound(card, radius, Theme.WithAlpha(Theme.Text, 0.045f));
-                using (var pen = new Pen(Theme.WithAlpha(Theme.Text, 0.07f), 1f))
+                using (var pen = new Pen(Theme.WithAlpha(Theme.Text, 0.07f * paint.Alpha), 1f))
                 using (var outline = Theme.Round(card, radius)) g.DrawPath(pen, outline);
 
                 // The card itself swallows clicks on its empty space; the page's own hits are added after.

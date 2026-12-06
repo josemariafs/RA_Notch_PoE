@@ -452,7 +452,7 @@ namespace Gili
             if (selected)
             {
                 using (var path = Theme.Round(r, 11))
-                using (var pen = new Pen(Theme.WithAlpha(accent, 0.7f), 1f))
+                using (var pen = new Pen(Theme.WithAlpha(accent, 0.7f * paint.Alpha), 1f))
                     paint.G.DrawPath(pen, path);
             }
             paint.FillCircle(r.X + 10, r.Y + 11, 2.8f, accent);
@@ -471,7 +471,7 @@ namespace Gili
             if (selected)
             {
                 using (var path = Theme.Round(r, 11))
-                using (var pen = new Pen(Theme.WithAlpha(accent, 0.7f), 1f))
+                using (var pen = new Pen(Theme.WithAlpha(accent, 0.7f * paint.Alpha), 1f))
                     paint.G.DrawPath(pen, path);
             }
             paint.FillCircle(r.X + 10, r.Y + 12, 2.8f, accent);
@@ -606,7 +606,7 @@ namespace Gili
                 Color fc = FpsColor(gameFps);
                 paint.FillRound(hero, 12, Theme.WithAlpha(fc, 0.10f));
                 using (var path = Theme.Round(hero, 12))
-                using (var pen = new Pen(Theme.WithAlpha(fc, 0.65f), 1.2f))
+                using (var pen = new Pen(Theme.WithAlpha(fc, 0.65f * paint.Alpha), 1.2f))
                     paint.G.DrawPath(pen, path);
             }
             else if (Hover("mon.fps")) paint.FillRound(hero, 12, Theme.Fill);

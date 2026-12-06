@@ -152,6 +152,15 @@ namespace Gili
             }
         }
 
+        /// <summary>True when the Monitoring selection describes the running game (FPS, graph, lows, jitter).</summary>
+        bool MonitorSummaryHasGameStats()
+        {
+            foreach (string metric in MonitorMetrics)
+                if (metric == "fps" || metric == "fpsgraph" || metric == "low1" || metric == "low01" || metric == "jitter")
+                    return true;
+            return false;
+        }
+
         bool MonitorSummaryHasJitter()
         {
             return MonitorMetrics.Contains("jitter");
@@ -177,30 +186,86 @@ namespace Gili
             restText = string.Join(" · ", rest.ToArray());
         }
 
+        float MonitorSummaryWidth(string fallbackTitle)
+        {
+            bool hasFps; string fpsText, restText;
+            BuildMonitorSummary(out hasFps, out fpsText, out restText);
+            bool face = MonitorSummaryHasJitter();
+            bool graph = MonitorSummaryHasGraph();
+            float fpsW = hasFps ? paint.Measure(fpsText, Theme.Semi(13.5f)) : 0f;
+            Font restFont = hasFps ? Theme.Ui(10.5f) : Theme.Semi(MonitorTitleSize);
+            float restW = restText.Length > 0 ? paint.Measure(restText, restFont) : 0f;
+            float sepW = hasFps && (restText.Length > 0 || face || graph) ? paint.Measure(" · ", Theme.Ui(10.5f)) : 0f;
+            float gap = restText.Length > 0 && face ? 6f : 0f;
+            float faceW = face ? 20f : 0f;
+            float graphW = graph ? 52f : 0f;
+            float graphGap = graph && (fpsW + restW + faceW) > 0 ? 8f : 0f;
+            float content = fpsW + sepW + restW + gap + faceW + graphGap + graphW;
+            if (content <= 0) content = paint.Measure(fallbackTitle, Theme.Semi(MonitorTitleSize));
+            return Math.Min(360, Math.Max(86, content + 28));
+        }
+
+        void DrawMonitorSummary(float w, float h, Color accent, string fallbackTitle)
+        {
+            bool hasFps; string fpsText, restText;
+            BuildMonitorSummary(out hasFps, out fpsText, out restText);
+            bool face = MonitorSummaryHasJitter();
+            bool graph = MonitorSummaryHasGraph();
+            int mood = frameStats != null ? JitterMood(frameStats.JitterMs) : 1;
+            float cy = h / 2;
+
+            float fpsW = hasFps ? paint.Measure(fpsText, Theme.Semi(13.5f)) : 0f;
+            Font restFont = hasFps ? Theme.Ui(10.5f) : Theme.Semi(MonitorTitleSize);
+            float restW = restText.Length > 0 ? paint.Measure(restText, restFont) : 0f;
+            float sepW = hasFps && (restText.Length > 0 || face || graph) ? paint.Measure(" · ", Theme.Ui(10.5f)) : 0f;
+            float gap = restText.Length > 0 && face ? 6f : 0f;
+            float faceW = face ? 20f : 0f;
+            float graphW = graph ? 52f : 0f;
+            float graphGap = graph && (fpsW + restW + faceW) > 0 ? 8f : 0f;
+            float total = fpsW + sepW + restW + gap + faceW + graphGap + graphW;
+            float x = (w - total) / 2f;
+
+            if (hasFps)
+            {
+                // FPS is the main datum: larger and coloured, the rest are secondary.
+                paint.Text(fpsText, Theme.Semi(13.5f), accent, x, cy, w - x, StringAlignment.Near);
+                x += fpsW;
+                if (restText.Length > 0 || face || graph)
+                {
+                    paint.Text(" · ", Theme.Ui(10.5f), Theme.Faint, x, cy);
+                    x += sepW;
+                }
+            }
+            if (restText.Length > 0)
+            {
+                paint.Text(restText, restFont, Theme.Sub, x, cy, w - x, StringAlignment.Near);
+                x += restW;
+            }
+            if (face)
+            {
+                if (gap > 0) x += gap;
+                DrawMoodFace(new RectangleF(x, cy - 9, 18, 18), mood);
+                x += faceW;
+            }
+            if (graph)
+            {
+                if (graphGap > 0) x += graphGap;
+                DrawFpsSpark(new RectangleF(x, cy - 9, 52, 18));
+            }
+            else if (total <= 0)
+            {
+                paint.TextCenter(fallbackTitle, Theme.Semi(MonitorTitleSize), accent, w / 2, cy);
+            }
+        }
+
         float PinnedWidth()
         {
             if (Minimal) return 44;
             int p = SummaryPage;
             char icon; Color accent; string title, detail;
             PinnedText(out icon, out accent, out title, out detail);
-            if (p == SystemPage)
-            {
-                bool hasFps; string fpsText, restText;
-                BuildMonitorSummary(out hasFps, out fpsText, out restText);
-                bool face = MonitorSummaryHasJitter();
-                bool graph = MonitorSummaryHasGraph();
-                float fpsW = hasFps ? paint.Measure(fpsText, Theme.Semi(13.5f)) : 0f;
-                Font restFont = hasFps ? Theme.Ui(10.5f) : Theme.Semi(MonitorTitleSize);
-                float restW = restText.Length > 0 ? paint.Measure(restText, restFont) : 0f;
-                float sepW = hasFps && (restText.Length > 0 || face || graph) ? paint.Measure(" · ", Theme.Ui(10.5f)) : 0f;
-                float gap = restText.Length > 0 && face ? 6f : 0f;
-                float faceW = face ? 20f : 0f;
-                float graphW = graph ? 52f : 0f;
-                float graphGap = graph && (fpsW + restW + faceW) > 0 ? 8f : 0f;
-                float content = fpsW + sepW + restW + gap + faceW + graphGap + graphW;
-                if (content <= 0) content = paint.Measure(title, Theme.Semi(MonitorTitleSize));
-                return Math.Min(360, Math.Max(86, content + 28));
-            }
+            if (p == SystemPage) return MonitorSummaryWidth(title);
+            if (p == GuildPage && MonitorSummaryHasGameStats()) return MonitorSummaryWidth(title);
             if (p == GuildPage)
             {
                 // Only the FPS: no icon, no detail.
@@ -294,59 +359,14 @@ namespace Gili
             }
             else if (p == SystemPage)
             {
-                bool hasFps; string fpsText, restText;
-                BuildMonitorSummary(out hasFps, out fpsText, out restText);
-                bool face = MonitorSummaryHasJitter();
-                bool graph = MonitorSummaryHasGraph();
-                int mood = frameStats != null ? JitterMood(frameStats.JitterMs) : 1;
-
-                float fpsW = hasFps ? paint.Measure(fpsText, Theme.Semi(13.5f)) : 0f;
-                Font restFont = hasFps ? Theme.Ui(10.5f) : Theme.Semi(MonitorTitleSize);
-                float restW = restText.Length > 0 ? paint.Measure(restText, restFont) : 0f;
-                float sepW = hasFps && (restText.Length > 0 || face || graph) ? paint.Measure(" · ", Theme.Ui(10.5f)) : 0f;
-                float gap = restText.Length > 0 && face ? 6f : 0f;
-                float faceW = face ? 20f : 0f;
-                float graphW = graph ? 52f : 0f;
-                float graphGap = graph && (fpsW + restW + faceW) > 0 ? 8f : 0f;
-                float total = fpsW + sepW + restW + gap + faceW + graphGap + graphW;
-                float x = (w - total) / 2f;
-
-                if (hasFps)
-                {
-                    // FPS is the main datum: larger and coloured, the rest are secondary.
-                    paint.Text(fpsText, Theme.Semi(13.5f), accent, x, cy, w - x, StringAlignment.Near);
-                    x += fpsW;
-                    if (restText.Length > 0 || face || graph)
-                    {
-                        paint.Text(" · ", Theme.Ui(10.5f), Theme.Faint, x, cy);
-                        x += sepW;
-                    }
-                }
-                if (restText.Length > 0)
-                {
-                    paint.Text(restText, restFont, Theme.Sub, x, cy, w - x, StringAlignment.Near);
-                    x += restW;
-                }
-                if (face)
-                {
-                    if (gap > 0) x += gap;
-                    DrawMoodFace(new RectangleF(x, cy - 9, 18, 18), mood);
-                    x += faceW;
-                }
-                if (graph)
-                {
-                    if (graphGap > 0) x += graphGap;
-                    DrawFpsSpark(new RectangleF(x, cy - 9, 52, 18));
-                }
-                else if (total <= 0)
-                {
-                    paint.TextCenter(title, Theme.Semi(MonitorTitleSize), accent, w / 2, cy);
-                }
+                DrawMonitorSummary(w, h, accent, title);
             }
             else if (p == GuildPage)
             {
-                // Only the FPS value, centred: no icon and no detail line.
-                paint.TextCenter(title, Theme.Semi(MonitorTitleSize), accent, w / 2, cy);
+                // The ranking's notch summary is the FPS block, so it gains the rest of the
+                // selected Monitoring data (graph, jitter…) instead of hiding it.
+                if (MonitorSummaryHasGameStats()) DrawMonitorSummary(w, h, accent, title);
+                else paint.TextCenter(title, Theme.Semi(MonitorTitleSize), accent, w / 2, cy);
             }
             else
             {

@@ -25,10 +25,11 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   administrador; solo mientras Monitoring está visible o la prioridad del notch
   lo necesita. En la pestaña se eligen hasta **3 datos** (FPS, CPU, RAM, red,
   GPU, 1% low, 0,1% low, jitter o el **gráfico de FPS**) y la isla colapsada los
-  muestra juntos cuando Monitoring gana la prioridad; en Minimal se muestra el
-  primero. Si **FPS** está entre los elegidos, aparece primero y con más tamaño
-  que el resto; **Jitter** se representa solo con la carita; el gráfico se dibuja
-  como una minigráfica en el notch.
+  muestra juntos cuando Monitoring gana la prioridad; el resumen de Ranking, que
+  enseña los FPS, añade también esos datos. En Minimal se muestra el primero. Si
+  **FPS** está entre los elegidos, aparece primero y con más tamaño que el resto;
+  **Jitter** se representa solo con la carita; el gráfico se dibuja como una
+  minigráfica en el notch.
   El jitter lleva una carita para interpretarlo: feliz ≤1 ms, normal hasta
   2,5 ms, triste hasta 5 ms y llorando por encima de 5 ms.
 - **Tiempo**: Open-Meteo (global, sin clave), con hora a hora.

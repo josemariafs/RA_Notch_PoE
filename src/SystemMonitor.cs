@@ -599,27 +599,34 @@ namespace Gili
             paint.Text("Clic en un dato para fijarlo en la isla", Theme.Ui(9.5f), Theme.Faint, 18, 72);
 
             // The big FPS block is itself a selectable tile for the collapsed summary.
-            var hero = new RectangleF(12, 78, 196, 104);
+            var hero = new RectangleF(12, 78, 196, 116);
             bool fpsSelected = MonitorMetric == "fps";
             if (fpsSelected)
             {
                 Color fc = FpsColor(gameFps);
-                paint.FillRound(hero, 12, Theme.WithAlpha(fc, 0.10f));
-                using (var path = Theme.Round(hero, 12))
-                using (var pen = new Pen(Theme.WithAlpha(fc, 0.65f * paint.Alpha), 1.2f))
-                    paint.G.DrawPath(pen, path);
+                paint.FillRound(hero, 14, Theme.WithAlpha(fc, 0.12f));
+                using (var path = Theme.Round(hero, 14))
+                {
+                    using (var glow = new Pen(Theme.WithAlpha(fc, 0.18f * paint.Alpha), 3.5f))
+                        paint.G.DrawPath(glow, path);
+                    using (var pen = new Pen(Theme.WithAlpha(fc, 0.55f * paint.Alpha), 1f))
+                        paint.G.DrawPath(pen, path);
+                }
+                using (var inner = Theme.Round(RectangleF.Inflate(hero, -2f, -2f), 12f))
+                using (var pen = new Pen(Theme.WithAlpha(Color.White, 0.045f * paint.Alpha), 1f))
+                    paint.G.DrawPath(pen, inner);
             }
-            else if (Hover("mon.fps")) paint.FillRound(hero, 12, Theme.Fill);
+            else if (Hover("mon.fps")) paint.FillRound(hero, 14, Theme.Fill);
             AddHit(hero, "mon.fps", delegate { SelectMetric("fps"); });
 
             if (gamePid > 0)
             {
                 string number = ((int)Math.Round(gameFps)).ToString();
-                paint.Text(number, Theme.Semi(44f), FpsColor(gameFps), 16, 106);
+                paint.Text(number, Theme.Semi(44f), FpsColor(gameFps), 26, 116);
                 float numberWidth = paint.Measure(number, Theme.Semi(44f));
-                paint.Text("FPS", Theme.Semi(13f), Theme.Sub, 18 + numberWidth + 8, 113);
-                paint.Text(gameName, Theme.Semi(13f), Theme.Text, 18, 141, 180, StringAlignment.Near);
-                paint.Text(gameFullscreen ? "Juego en primer plano" : "En primer plano", Theme.Ui(10.5f), Theme.Sub, 18, 157, 180, StringAlignment.Near);
+                paint.Text("FPS", Theme.Semi(13f), Theme.Sub, 26 + numberWidth + 8, 123);
+                paint.Text(gameName, Theme.Semi(13f), Theme.Text, 26, 150, 170, StringAlignment.Near);
+                paint.Text(gameFullscreen ? "Juego en primer plano" : "En primer plano", Theme.Ui(10.5f), Theme.Sub, 26, 166, 170, StringAlignment.Near);
                 string detail;
                 if (gameFps > 0.5f)
                 {
@@ -627,13 +634,13 @@ namespace Gili
                     if (gameAverage > 0) detail += " · media " + ((int)Math.Round(gameAverage)) + " FPS";
                 }
                 else detail = "Sin fotogramas";
-                paint.Text(detail, Theme.Ui(11f), Theme.Faint, 18, 173, 180, StringAlignment.Near);
+                paint.Text(detail, Theme.Ui(11f), Theme.Faint, 26, 182, 170, StringAlignment.Near);
             }
             else
             {
-                paint.Text("—", Theme.Semi(32f), Theme.Faint, 18, 110);
-                paint.Text("Sin juego en primer plano", Theme.Semi(13f), Theme.Sub, 18, 141, 180, StringAlignment.Near);
-                paint.Text("Pon un juego en primer plano", Theme.Ui(11f), Theme.Faint, 18, 159, 180, StringAlignment.Near);
+                paint.Text("—", Theme.Semi(32f), Theme.Faint, 26, 118);
+                paint.Text("Sin juego en primer plano", Theme.Semi(13f), Theme.Sub, 26, 150, 170, StringAlignment.Near);
+                paint.Text("Pon un juego en primer plano", Theme.Ui(11f), Theme.Faint, 26, 168, 170, StringAlignment.Near);
             }
 
             DrawFpsGraph(new RectangleF(216, 64, w - 234, 128));

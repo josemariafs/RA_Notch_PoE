@@ -65,24 +65,43 @@ namespace Gili
     /// challenge league; the other three are the usual variants. The base slug is
     /// resolved from poe.ninja so the selector keeps working next season.
     /// </summary>
-    static class Poe2Leagues
+    /// <summary>League names and colour codes for PoE1 and PoE2.</summary>
+    static class PoeLeagues
     {
         public static readonly string[] Labels = { "Softcore", "Hardcore", "SSF", "SSF HC" };
         public const int Count = 4;
 
-        static readonly object sync = new object();
-        static string[] keys = { "runesofaldur", "runesofaldurhc", "runesofaldurssf", "runesofaldurhcssf" };
-        static string[] names = { "Runes of Aldur", "HC Runes of Aldur", "SSF Runes of Aldur", "HC SSF Runes of Aldur" };
-        static DateTime resolvedUtc = DateTime.MinValue;
-
-        public static string Key(int index)
+        class LeagueSet
         {
-            lock (sync) return keys[Clamp(index)];
+            public string[] Keys;
+            public string[] Names;
+            public DateTime ResolvedUtc;
+            public LeagueSet(string[] keys, string[] names) { Keys = keys; Names = names; }
         }
 
-        public static string Name(int index)
+        static readonly object sync = new object();
+        static readonly LeagueSet poe1 = new LeagueSet(
+            new[] { "covens", "covenshc", "covensssf", "covenshcssf" },
+            new[] { "Covens", "Hardcore Covens", "SSF Covens", "HC SSF Covens" });
+        static readonly LeagueSet poe2 = new LeagueSet(
+            new[] { "runesofaldur", "runesofaldurhc", "runesofaldurssf", "runesofaldurhcssf" },
+            new[] { "Runes of Aldur", "HC Runes of Aldur", "SSF Runes of Aldur", "HC SSF Runes of Aldur" });
+
+        static LeagueSet SetFor(bool poe1Game)
         {
-            lock (sync) return names[Clamp(index)];
+            return poe1Game ? poe1 : poe2;
+        }
+
+        public static string Key(bool poe1Game, int index)
+        {
+            LeagueSet set = SetFor(poe1Game);
+            lock (sync) return set.Keys[Clamp(index)];
+        }
+
+        public static string Name(bool poe1Game, int index)
+        {
+            LeagueSet set = SetFor(poe1Game);
+            lock (sync) return set.Names[Clamp(index)];
         }
 
         public static int Clamp(int index)
@@ -91,13 +110,14 @@ namespace Gili
         }
 
         /// <summary>Index of the league a character belongs to, or -1 when it is not one of the four.</summary>
-        public static int IndexOfUrl(string url)
+        public static int IndexOfUrl(bool poe1Game, string url)
         {
             if (string.IsNullOrEmpty(url)) return -1;
+            LeagueSet set = SetFor(poe1Game);
             lock (sync)
             {
-                for (int i = 0; i < keys.Length; i++)
-                    if (string.Equals(keys[i], url, StringComparison.OrdinalIgnoreCase)) return i;
+                for (int i = 0; i < set.Keys.Length; i++)
+                    if (string.Equals(set.Keys[i], url, StringComparison.OrdinalIgnoreCase)) return i;
             }
             return -1;
         }
@@ -114,9 +134,9 @@ namespace Gili
             }
         }
 
-        public static Color ColorForUrl(string url)
+        public static Color ColorForUrl(bool poe1Game, string url)
         {
-            int index = IndexOfUrl(url);
+            int index = IndexOfUrl(poe1Game, url);
             return index >= 0 ? ColorFor(index) : Theme.Faint;
         }
 
@@ -131,9 +151,9 @@ namespace Gili
             }
         }
 
-        public static string ShortLabelForUrl(string url)
+        public static string ShortLabelForUrl(bool poe1Game, string url)
         {
-            int index = IndexOfUrl(url);
+            int index = IndexOfUrl(poe1Game, url);
             return index >= 0 ? ShortLabel(index) : "";
         }
 
@@ -149,18 +169,19 @@ namespace Gili
             return string.Join(" · ", parts.ToArray());
         }
 
-
         /// <summary>Reads index-state and rebuilds the four slugs (at most every 12 h).</summary>
-        public static void Resolve(bool force)
+        public static void Resolve(bool poe1Game, bool force)
         {
+            LeagueSet set = SetFor(poe1Game);
             lock (sync)
             {
-                if (!force && resolvedUtc != DateTime.MinValue && (DateTime.UtcNow - resolvedUtc).TotalHours < 12) return;
+                if (!force && set.ResolvedUtc != DateTime.MinValue &&
+                    (DateTime.UtcNow - set.ResolvedUtc).TotalHours < 12) return;
             }
 
             string json;
-            try { json = Poe2Http.Get("https://poe.ninja/poe2/api/data/index-state"); }
-            catch (Exception ex) { Log.Write("poe2 leagues: " + ex.Message); return; }
+            try { json = Poe2Http.Get("https://poe.ninja/" + (poe1Game ? "poe1" : "poe2") + "/api/data/index-state"); }
+            catch (Exception ex) { Log.Write("poe leagues: " + ex.Message); return; }
             if (json == null) return;
 
             var root = Json.Obj(json);
@@ -176,10 +197,25 @@ namespace Gili
                 var d = item as Dictionary<string, object>;
                 if (d == null) continue;
                 string name = Json.Str(d, "name");
-                if (!Json.Bool(d, "indexed")) continue;
-                if (Json.Bool(d, "hardcore") || Json.Bool(d, "isPrivate")) continue;
-                if (name.IndexOf("SSF", StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                if (string.Equals(name, "Standard", StringComparison.OrdinalIgnoreCase)) continue;
+                if (Json.Bool(d, "isPrivate")) continue;
+
+                if (poe1Game)
+                {
+                    if (string.Equals(name, "Standard", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (string.Equals(name, "Solo Self-Found", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.StartsWith("Hardcore", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.StartsWith("HC ", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.StartsWith("SSF", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.IndexOf("Ruthless", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                }
+                else
+                {
+                    if (!Json.Bool(d, "indexed")) continue;
+                    if (Json.Bool(d, "hardcore")) continue;
+                    if (name.IndexOf("SSF", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    if (string.Equals(name, "Standard", StringComparison.OrdinalIgnoreCase)) continue;
+                }
+
                 baseEntry = d;
                 break;
             }
@@ -189,7 +225,7 @@ namespace Gili
             if (baseSlug.Length == 0) return;
             string baseName = Json.Str(baseEntry, "displayName");
             if (baseName.Length == 0) baseName = Json.Str(baseEntry, "name");
-            if (baseName.Length == 0) baseName = "Runes of Aldur";
+            if (baseName.Length == 0) baseName = poe1Game ? "Covens" : "Runes of Aldur";
 
             string[] nextKeys = { baseSlug, baseSlug + "hc", baseSlug + "ssf", baseSlug + "hcssf" };
             string[] nextNames = { baseName, "HC " + baseName, "SSF " + baseName, "HC SSF " + baseName };
@@ -209,9 +245,9 @@ namespace Gili
 
             lock (sync)
             {
-                keys = nextKeys;
-                names = nextNames;
-                resolvedUtc = DateTime.UtcNow;
+                set.Keys = nextKeys;
+                set.Names = nextNames;
+                set.ResolvedUtc = DateTime.UtcNow;
             }
         }
     }
@@ -296,7 +332,7 @@ namespace Gili
                 {
                     var response = ex.Response as HttpWebResponse;
                     int status = response != null ? (int)response.StatusCode : 0;
-                    if (status == 404) return null;
+                    if (status == 404 || status == 401 || status == 403) return null;
                     if (status == 429)
                     {
                         int wait = RetryAfter(response, attempt);
@@ -349,7 +385,7 @@ namespace Gili
     /// refreshes the 20 players on screen plus a small rotating batch, so the
     /// whole roster is covered over time without hammering poe.ninja.
     /// </summary>
-    class Poe2GuildService
+    class PoeGuildService
     {
         public const int TopCount = 20;
         const int RefreshMs = 5 * 60 * 1000;
@@ -361,7 +397,8 @@ namespace Gili
 
         readonly object sync = new object();
         readonly GuildCache cache = new GuildCache();
-        readonly string cachePath = Path.Combine(Settings.Dir, "poe2guild.json");
+        readonly bool poe1;
+        readonly string cachePath;
 
         List<GuildPlayer> top = new List<GuildPlayer>();
         int totalWithLeague;
@@ -378,11 +415,15 @@ namespace Gili
 
         public event Action Changed;
 
-        public Poe2GuildService()
+        public PoeGuildService(bool poe1)
         {
+            this.poe1 = poe1;
+            cachePath = Path.Combine(Settings.Dir, poe1 ? "poe1guild.json" : "poe2guild.json");
             LoadCache();
             Recompute();
         }
+
+        public bool Poe1 { get { return poe1; } }
 
         public List<GuildPlayer> Top
         {
@@ -406,7 +447,7 @@ namespace Gili
 
         public string LeagueLabel
         {
-            get { return Poe2Leagues.LabelForMask(leagueMask); }
+            get { return PoeLeagues.LabelForMask(leagueMask); }
         }
 
         public bool HasData
@@ -429,8 +470,8 @@ namespace Gili
         {
             session = value == null ? "" : value.Trim();
             if (session.Length == 0)
-                GuildRoster.SetStatus(GuildRoster.Count + " miembros · roster local");
-            else if (GuildRoster.NeedsRefresh(TimeSpan.FromHours(12)))
+                GuildRoster.SetStatus(poe1, GuildRoster.Count(poe1) + " miembros · roster local");
+            else if (GuildRoster.NeedsRefresh(poe1, TimeSpan.FromHours(12)))
                 rosterRefresh = true;
             leagueChanged = true;
             RaiseChanged();
@@ -449,7 +490,7 @@ namespace Gili
             running = true;
             thread = new Thread(Run);
             thread.IsBackground = true;
-            thread.Name = "poe2-guild";
+            thread.Name = "poe-guild";
             thread.Start();
         }
 
@@ -464,11 +505,15 @@ namespace Gili
 
         void Run()
         {
-            Poe2Leagues.Resolve(true);
+            PoeLeagues.Resolve(poe1, true);
 
             bool needFull = NeedFullScan();
-            lock (sync) Log.Write("poe2: " + cache.Accounts.Count + " cuentas en caché, full=" + needFull);
-            if (needFull) FullScan();
+            lock (sync) Log.Write((poe1 ? "poe1" : "poe2") + ": " + cache.Accounts.Count + " cuentas en caché, full=" + needFull);
+            if (needFull)
+            {
+                try { FullScan(); }
+                catch (Exception ex) { Log.Write("poe scan: " + ex.Message); }
+            }
 
             while (running)
             {
@@ -489,7 +534,7 @@ namespace Gili
                 }
                 catch (Exception ex)
                 {
-                    Log.Write("poe2 cycle: " + ex.Message);
+                    Log.Write((poe1 ? "poe1" : "poe2") + " cycle: " + ex.Message);
                     SetStatus("Sin conexión · reintentando");
                     RaiseChanged();
                 }
@@ -519,34 +564,34 @@ namespace Gili
             string current = session;
             if (string.IsNullOrEmpty(current))
             {
-                GuildRoster.SetStatus(GuildRoster.Count + " miembros · roster local");
+                GuildRoster.SetStatus(poe1, GuildRoster.Count(poe1) + " miembros · roster local");
                 RaiseChanged();
                 return false;
             }
 
-            GuildRoster.SetStatus("Actualizando guild…");
+            GuildRoster.SetStatus(poe1, "Actualizando guild…");
             RaiseChanged();
 
             string error;
-            bool ok = GuildRoster.Refresh(current, out error);
+            bool ok = GuildRoster.Refresh(poe1, current, out error);
             if (!ok)
             {
                 nextRosterAttemptUtc = DateTime.UtcNow.AddMinutes(30);
-                Log.Write("poe2 guild: " + error);
+                Log.Write((poe1 ? "poe1" : "poe2") + " guild: " + error);
                 RaiseChanged();
                 return false;
             }
 
             nextRosterAttemptUtc = DateTime.UtcNow.AddHours(6);
             lock (sync) cache.LastFullScanUtcTicks = 0;
-            Log.Write("poe2 guild: " + GuildRoster.Name + " · " + GuildRoster.Count + " miembros");
+            Log.Write((poe1 ? "poe1" : "poe2") + " guild: " + GuildRoster.Name(poe1) + " · " + GuildRoster.Count(poe1) + " miembros");
             RaiseChanged();
             return true;
         }
 
         void FullScan()
         {
-            string[] accounts = GuildRoster.Accounts;
+            string[] accounts = GuildRoster.Accounts(poe1);
             int done = 0;
             for (int i = 0; i < accounts.Length && running; i++)
             {
@@ -554,7 +599,10 @@ namespace Gili
                 GuildAccountEntry entry = Entry(account);
                 long age = AgeMs(entry);
                 if (age < 0 || age > 30 * 60 * 1000)
-                    FetchInto(account, entry);
+                {
+                    try { FetchInto(account, entry); }
+                    catch (Exception ex) { Log.Write("poe fetch " + account + ": " + ex.Message); }
+                }
 
                 done++;
                 if (done % 6 == 0 || done == accounts.Length)
@@ -575,7 +623,7 @@ namespace Gili
 
         void RefreshCycle()
         {
-            Poe2Leagues.Resolve(false);
+            PoeLeagues.Resolve(poe1, false);
 
             var topAccounts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var player in Top) topAccounts.Add(player.Account);
@@ -589,7 +637,7 @@ namespace Gili
 
             // Rotate through the rest so someone moving up is not invisible forever.
             var candidates = new List<KeyValuePair<string, long>>();
-            foreach (string account in GuildRoster.Accounts)
+            foreach (string account in GuildRoster.Accounts(poe1))
             {
                 if (topAccounts.Contains(account)) continue;
                 GuildAccountEntry entry = Entry(account);
@@ -605,7 +653,8 @@ namespace Gili
             foreach (string account in targets)
             {
                 if (!running) break;
-                FetchInto(account, Entry(account));
+                try { FetchInto(account, Entry(account)); }
+                catch (Exception ex) { Log.Write("poe fetch " + account + ": " + ex.Message); }
                 done++;
                 if (done % 5 == 0 || done == targets.Count)
                 {
@@ -623,14 +672,14 @@ namespace Gili
 
         void FetchInto(string account, GuildAccountEntry entry)
         {
-            string url = "https://poe.ninja/poe2/api/profile/characters/" +
+            string url = "https://poe.ninja/" + (poe1 ? "poe1" : "poe2") + "/api/profile/characters/" +
                          Uri.EscapeDataString(account) + "/1";
             string json;
             try { json = Poe2Http.Get(url); }
             catch (Exception ex)
             {
-                Log.Write("poe2 fetch " + account + ": " + ex.Message);
-                throw;
+                Log.Write("poe fetch " + account + ": " + ex.Message);
+                return;
             }
 
             var characters = new List<GuildCharacter>();
@@ -698,11 +747,11 @@ namespace Gili
                 foreach (var pair in cache.Accounts)
                 {
                     if (pair.Value == null || pair.Value.Characters == null) continue;
-                    if (!GuildRoster.IsMember(pair.Key)) continue;
+                    if (!GuildRoster.IsMember(poe1, pair.Key)) continue;
                     GuildCharacter best = null;
                     foreach (var c in pair.Value.Characters)
                     {
-                        int league = Poe2Leagues.IndexOfUrl(c.LeagueUrl);
+                        int league = PoeLeagues.IndexOfUrl(poe1, c.LeagueUrl);
                         if (league < 0 || (mask & (1 << league)) == 0) continue;
                         if (best == null || Better(c, best)) best = c;
                     }
@@ -786,7 +835,7 @@ namespace Gili
                     cache.LastFullScanUtcTicks = data.LastFullScanUtcTicks;
                 }
             }
-            catch (Exception ex) { Log.Write("poe2 cache load: " + ex.Message); }
+            catch (Exception ex) { Log.Write("poe cache load: " + ex.Message); }
         }
 
         void SaveCache()
@@ -803,7 +852,7 @@ namespace Gili
                 Directory.CreateDirectory(Settings.Dir);
                 File.WriteAllText(cachePath, json, new UTF8Encoding(false));
             }
-            catch (Exception ex) { Log.Write("poe2 cache save: " + ex.Message); }
+            catch (Exception ex) { Log.Write("poe cache save: " + ex.Message); }
         }
     }
 }

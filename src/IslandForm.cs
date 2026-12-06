@@ -58,7 +58,7 @@ namespace Gili
         readonly PrivacyWatcher privacy = new PrivacyWatcher();
         readonly Pomodoro pomo = new Pomodoro();
         readonly Painter paint = new Painter();
-        readonly Poe2GuildService guild = new Poe2GuildService();
+        PoeGuildService guild;
 
         // ---- live state -------------------------------------------------------------------
         MediaInfo mediaInfo = MediaInfo.None;
@@ -140,6 +140,7 @@ namespace Gili
             Theme.Apply(settings.Get("theme", "hitam"));
             bgColor = Theme.Bg;
             pomo.Load(settings);
+            guild = new PoeGuildService(settings.Get("poe.game", "poe2") == "poe1");
             edgeTimer.Tick += delegate { EdgeTick(); };
             glassTimer.Tick += delegate { GlassTick(); };
             AllowDrop = ShelfEnabled;

@@ -11,16 +11,21 @@ namespace Gili
     {
         bool GuildEnabled { get { return settings.GetBool("poe2.enabled", true); } }
 
+        bool PoeGameIsPoe1 { get { return settings.Get("poe.game", "poe2") == "poe1"; } }
+
         /// <summary>Bit mask of the leagues selected in Settings (0..3 = SC, HC, SSF, SSF HC).</summary>
         int GuildLeagueMask
         {
             get
             {
-                int mask = settings.GetInt("poe2.leagues", -1);
+                bool poe1 = guild.Poe1;
+                string key = poe1 ? "poe1.leagues" : "poe2.leagues";
+                int mask = settings.GetInt(key, -1);
                 if (mask < 0)
                 {
                     // Migrate the old single-league setting.
-                    int index = Poe2Leagues.Clamp(settings.GetInt("poe2.league", 0));
+                    string oldKey = poe1 ? "poe1.league" : "poe2.league";
+                    int index = PoeLeagues.Clamp(settings.GetInt(oldKey, 0));
                     mask = 1 << index;
                 }
                 mask &= 0xF;
@@ -48,10 +53,25 @@ namespace Gili
             guild.Stop();
         }
 
+        /// <summary>Stops the current game service and starts one for the game selected in Settings.</summary>
+        void SwitchGame()
+        {
+            bool poe1 = PoeGameIsPoe1;
+            if (guild != null)
+            {
+                if (guild.Poe1 == poe1) return;
+                guild.Stop();
+            }
+            guild = new PoeGuildService(poe1);
+            guildWired = false;
+            StartGuild();
+            Kick();
+        }
+
         void OpenGuildConfig()
         {
             string current = settings.Get("poe2.poesessid", "");
-            using (var dialog = new GuildConfigDialog(current, GuildRoster.Name, GuildRoster.Count, GuildRoster.Status))
+            using (var dialog = new GuildConfigDialog(current, GuildRoster.Name(guild.Poe1), GuildRoster.Count(guild.Poe1), GuildRoster.Status(guild.Poe1)))
             {
                 if (dialog.ShowDialog() != DialogResult.OK) return;
                 settings.Set("poe2.poesessid", dialog.ClearRequested ? "" : dialog.Session);
@@ -76,11 +96,11 @@ namespace Gili
         {
             List<GuildPlayer> list = guild.Top;
 
-            paint.Text("Ranking · " + GuildRoster.Name, Theme.Semi(12.5f), Theme.Text, 18, 54);
-            paint.TextRight(guild.LeagueLabel, Theme.Ui(11f), Theme.Sub, w - 18, 54);
+            paint.Text("Ranking · " + GuildRoster.Name(guild.Poe1), Theme.Semi(12.5f), Theme.Text, 18, 54);
+            paint.TextRight((guild.Poe1 ? "PoE 1 · " : "PoE 2 · ") + guild.LeagueLabel, Theme.Ui(11f), Theme.Sub, w - 18, 54);
 
             string subtitle = list.Count == 0
-                ? "Top " + Poe2GuildService.TopCount
+                ? "Top " + PoeGuildService.TopCount
                 : "Top " + list.Count + " · " + guild.TotalWithLeague + " con personaje";
             paint.Text(subtitle, Theme.Ui(10.5f), Theme.Faint, 18, 71);
 
@@ -114,7 +134,7 @@ namespace Gili
                 string id = "guild" + i;
                 if (Hover(id)) paint.FillRound(cell, 12, Theme.Fill);
 
-                Color leagueColor = Poe2Leagues.ColorForUrl(player.LeagueUrl);
+                Color leagueColor = PoeLeagues.ColorForUrl(guild.Poe1, player.LeagueUrl);
 
                 // League stripe + rank + level + short code all share the league colour.
                 paint.FillRound(new RectangleF(cell.X + 2, cell.Y + 8, 3f, cell.Height - 16), 1.5f, leagueColor);
@@ -125,7 +145,7 @@ namespace Gili
                 paint.TextRight(player.Level.ToString(), Theme.Semi(14f), leagueColor,
                                 cell.Right - 8, cell.Y + 12);
 
-                string code = Poe2Leagues.ShortLabelForUrl(player.LeagueUrl);
+                string code = PoeLeagues.ShortLabelForUrl(guild.Poe1, player.LeagueUrl);
                 float codeW = string.IsNullOrEmpty(code) ? 0 : paint.Measure(code, Theme.Semi(8.5f)) + 8;
                 string sub = player.AccountDisplay;
                 if (!string.IsNullOrEmpty(player.ClassName)) sub += " · " + player.ClassName;
@@ -146,7 +166,7 @@ namespace Gili
             if (player == null) return;
             try
             {
-                string url = "https://poe.ninja/poe2/profile/" +
+                string url = "https://poe.ninja/" + (guild.Poe1 ? "poe1" : "poe2") + "/profile/" +
                              Uri.EscapeDataString(player.Account) + "/" +
                              Uri.EscapeDataString(player.LeagueUrl) + "/character/" +
                              Uri.EscapeDataString(player.Character);

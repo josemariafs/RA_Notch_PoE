@@ -143,30 +143,59 @@ namespace Gili
             "Eilin1212-9024",
         };
 
-        static readonly object sync = new object();
-        static string[] cached;
-        static HashSet<string> memberSet;
-        static string name = DefaultGuildName;
-        static string status = "Roster local";
-        static string guildId = "";
-
-        public static string Name { get { lock (sync) return name; } }
-        public static string Status { get { lock (sync) return status; } }
-        public static string Id { get { lock (sync) return guildId; } }
-        public static int Count { get { return Load().Length; } }
-        public static string[] Accounts { get { return Load(); } }
-
-        static string[] Load()
+        class RosterState
         {
+            public string[] Cached;
+            public HashSet<string> Members;
+            public string Name = DefaultGuildName;
+            public string Status = "Roster local";
+            public string Id = "";
+        }
+
+        static readonly object sync = new object();
+        static readonly RosterState poe1 = new RosterState();
+        static readonly RosterState poe2 = new RosterState();
+
+        static RosterState State(bool poe1Game) { return poe1Game ? poe1 : poe2; }
+
+        static string FilePath(bool poe1Game)
+        {
+            return Path.Combine(Settings.Dir, poe1Game ? "guild-poe1.txt" : "guild.txt");
+        }
+
+        public static string Name(bool poe1Game)
+        {
+            RosterState state = State(poe1Game);
+            lock (sync) return state.Name;
+        }
+
+        public static string Status(bool poe1Game)
+        {
+            RosterState state = State(poe1Game);
+            lock (sync) return state.Status;
+        }
+
+        public static string Id(bool poe1Game)
+        {
+            RosterState state = State(poe1Game);
+            lock (sync) return state.Id;
+        }
+
+        public static int Count(bool poe1Game) { return Load(poe1Game).Length; }
+        public static string[] Accounts(bool poe1Game) { return Load(poe1Game); }
+
+        static string[] Load(bool poe1Game)
+        {
+            RosterState state = State(poe1Game);
             lock (sync)
             {
-                if (cached != null) return cached;
+                if (state.Cached != null) return state.Cached;
 
                 var list = new List<string>();
                 bool fileRoster = false;
                 try
                 {
-                    string path = Path.Combine(Settings.Dir, "guild.txt");
+                    string path = FilePath(poe1Game);
                     if (File.Exists(path))
                     {
                         fileRoster = true;
@@ -176,12 +205,12 @@ namespace Gili
                             if (line.Length == 0) continue;
                             if (line.StartsWith("# guild:", StringComparison.OrdinalIgnoreCase))
                             {
-                                name = line.Substring(8).Trim();
+                                state.Name = line.Substring(8).Trim();
                                 continue;
                             }
                             if (line.StartsWith("# id:", StringComparison.OrdinalIgnoreCase))
                             {
-                                guildId = line.Substring(5).Trim();
+                                state.Id = line.Substring(5).Trim();
                                 continue;
                             }
                             if (line[0] == '#') continue;
@@ -194,48 +223,51 @@ namespace Gili
 
                 if (list.Count == 0)
                 {
-                    name = DefaultGuildName;
-                    guildId = "";
+                    state.Name = DefaultGuildName;
+                    state.Id = "";
                     foreach (var account in Embedded) list.Add(account);
                     fileRoster = false;
                 }
 
-                cached = list.ToArray();
-                memberSet = new HashSet<string>(cached, StringComparer.OrdinalIgnoreCase);
-                status = cached.Length + " miembros" + (fileRoster ? "" : " · roster local");
-                return cached;
+                state.Cached = list.ToArray();
+                state.Members = new HashSet<string>(state.Cached, StringComparer.OrdinalIgnoreCase);
+                state.Status = state.Cached.Length + " miembros" + (fileRoster ? "" : " · roster local");
+                return state.Cached;
             }
         }
 
-        public static bool IsMember(string account)
+        public static bool IsMember(bool poe1Game, string account)
         {
             if (string.IsNullOrEmpty(account)) return false;
-            HashSet<string> set = memberSet;
+            RosterState state = State(poe1Game);
+            HashSet<string> set = state.Members;
             if (set == null)
             {
-                Load();
-                set = memberSet;
+                Load(poe1Game);
+                set = state.Members;
             }
             return set != null && set.Contains(account);
         }
 
-        public static void Reload()
+        public static void Reload(bool poe1Game)
         {
-            lock (sync) { cached = null; memberSet = null; }
-            Load();
+            RosterState state = State(poe1Game);
+            lock (sync) { state.Cached = null; state.Members = null; }
+            Load(poe1Game);
         }
 
-        public static void SetStatus(string value)
+        public static void SetStatus(bool poe1Game, string value)
         {
-            lock (sync) status = value ?? "";
+            RosterState state = State(poe1Game);
+            lock (sync) state.Status = value ?? "";
         }
 
-        /// <summary>True when guild.txt is missing or older than maxAge.</summary>
-        public static bool NeedsRefresh(TimeSpan maxAge)
+        /// <summary>True when the roster file is missing or older than maxAge.</summary>
+        public static bool NeedsRefresh(bool poe1Game, TimeSpan maxAge)
         {
             try
             {
-                string path = Path.Combine(Settings.Dir, "guild.txt");
+                string path = FilePath(poe1Game);
                 if (!File.Exists(path)) return true;
                 return DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > maxAge;
             }
@@ -243,23 +275,27 @@ namespace Gili
         }
 
         /// <summary>
-        /// Reads /my-guild/poe2 with the user's POESESSID and replaces the roster.
+        /// Reads the user's guild page with the POESESSID and replaces the roster.
         /// The cookie only goes to pathofexile.com; it is never sent to poe.ninja.
         /// </summary>
-        public static bool Refresh(string poesessid, out string error)
+        public static bool Refresh(bool poe1Game, string poesessid, out string error)
         {
             error = null;
+            RosterState state = State(poe1Game);
             if (string.IsNullOrEmpty(poesessid) || poesessid.Trim().Length == 0)
             {
                 error = "Sin POESESSID";
-                SetStatus("Roster local");
+                SetStatus(poe1Game, "Roster local");
                 return false;
             }
 
             HttpWebRequest request = null;
             try
             {
-                request = (HttpWebRequest)WebRequest.Create("https://www.pathofexile.com/my-guild/poe2");
+                string url = poe1Game
+                    ? "https://www.pathofexile.com/my-guild"
+                    : "https://www.pathofexile.com/my-guild/poe2";
+                request = (HttpWebRequest)WebRequest.Create(url);
                 request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                                     "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
                 request.Accept = "text/html,application/xhtml+xml";
@@ -275,7 +311,7 @@ namespace Gili
                 using (var reader = new StreamReader(stream, Encoding.UTF8))
                 {
                     string html = reader.ReadToEnd();
-                    return ParseAndSave(html, out error);
+                    return ParseAndSave(poe1Game, state, html, out error);
                 }
             }
             catch (WebException ex)
@@ -286,18 +322,18 @@ namespace Gili
                 if (code == 401 || code == 403) error = "Sesión caducada o sin acceso a la guild";
                 else if (code > 0) error = "No se pudo leer la guild (HTTP " + code + ")";
                 else error = "Sin conexión";
-                SetStatus(error);
+                SetStatus(poe1Game, error);
                 return false;
             }
             catch (Exception ex)
             {
                 error = ex.Message;
-                SetStatus("Error: " + ex.Message);
+                SetStatus(poe1Game, "Error: " + ex.Message);
                 return false;
             }
         }
 
-        static bool ParseAndSave(string html, out string error)
+        static bool ParseAndSave(bool poe1Game, RosterState state, string html, out string error)
         {
             error = null;
             string parsedName = Match(html, "<h1[^>]*class=\"name\"[^>]*>([^<]+)</h1>");
@@ -307,10 +343,11 @@ namespace Gili
 
             string parsedId = Match(html, "/guild/profile/(\\d+)");
 
-            if (html.IndexOf("class=\"members\"", StringComparison.OrdinalIgnoreCase) < 0)
+            if (html.IndexOf("class=\"members\"", StringComparison.OrdinalIgnoreCase) < 0 &&
+                html.IndexOf("class=\"member\"", StringComparison.OrdinalIgnoreCase) < 0)
             {
                 error = "La página no parece la de una guild";
-                SetStatus(error);
+                SetStatus(poe1Game, error);
                 return false;
             }
 
@@ -328,7 +365,7 @@ namespace Gili
             if (list.Count == 0)
             {
                 error = "La página no contenía miembros";
-                SetStatus(error);
+                SetStatus(poe1Game, error);
                 return false;
             }
 
@@ -340,22 +377,22 @@ namespace Gili
                 if (parsedId.Length > 0) sb.AppendLine("# id: " + parsedId);
                 sb.AppendLine("# updated: " + DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
                 foreach (string account in list) sb.AppendLine(account);
-                File.WriteAllText(Path.Combine(Settings.Dir, "guild.txt"), sb.ToString(), new UTF8Encoding(false));
+                File.WriteAllText(FilePath(poe1Game), sb.ToString(), new UTF8Encoding(false));
             }
             catch (Exception ex)
             {
-                error = "No se pudo guardar guild.txt: " + ex.Message;
-                SetStatus(error);
+                error = "No se pudo guardar el roster: " + ex.Message;
+                SetStatus(poe1Game, error);
                 return false;
             }
 
             lock (sync)
             {
-                name = parsedName;
-                guildId = parsedId;
-                cached = list.ToArray();
-                memberSet = new HashSet<string>(cached, StringComparer.OrdinalIgnoreCase);
-                status = cached.Length + " miembros";
+                state.Name = parsedName;
+                state.Id = parsedId;
+                state.Cached = list.ToArray();
+                state.Members = new HashSet<string>(state.Cached, StringComparer.OrdinalIgnoreCase);
+                state.Status = state.Cached.Length + " miembros";
             }
             return true;
         }

@@ -118,7 +118,11 @@ namespace Gili
                     else StopGuild();
                     break;
                 case "poe2.leagues":
+                case "poe1.leagues":
                     guild.SetLeagues(GuildLeagueMask);
+                    break;
+                case "poe.game":
+                    SwitchGame();
                     break;
                 case "shelf.enabled":
                     AllowDrop = ShelfEnabled;
@@ -240,22 +244,27 @@ namespace Gili
                       i => SetSetting("smart.profile", ProfileKeys[i]));
 
             y += 38;
-            SettingLabel("Liga PoE2", labelX, y, true);
+            SettingLabel("Juego", labelX, y, true);
+            Segmented("poegame", controlX, y, new[] { "PoE 2", "PoE 1" }, guild.Poe1 ? 1 : 0, true,
+                      i => SetSetting("poe.game", i == 1 ? "poe1" : "poe2"));
+
+            y += 38;
+            SettingLabel(guild.Poe1 ? "Liga PoE 1" : "Liga PoE 2", labelX, y, true);
             LeaguePicker("poe2league", controlX, y, GuildLeagueMask, delegate(int i)
             {
                 int next = GuildLeagueMask ^ (1 << i);
-                if (next != 0) SetSetting("poe2.leagues", next);
+                if (next != 0) SetSetting(guild.Poe1 ? "poe1.leagues" : "poe2.leagues", next);
             });
 
             y += 38;
-            SettingLabel("Guild PoE2", labelX, y, true);
+            SettingLabel(guild.Poe1 ? "Guild PoE 1" : "Guild PoE 2", labelX, y, true);
             var guildBtn = new RectangleF(controlX, y - 13, 94, 26);
             paint.FillRound(guildBtn, 13, Hover("poe2guild") ? Theme.FillHover : Theme.Fill);
             paint.TextCenter("Configurar", Theme.Semi(11.5f), Theme.Text, guildBtn.X + guildBtn.Width / 2, y);
             AddHit(guildBtn, "poe2guild", delegate { OpenGuildConfig(); });
-            Color rosterColor = GuildRoster.Status.IndexOf("caducada", StringComparison.OrdinalIgnoreCase) >= 0
+            Color rosterColor = GuildRoster.Status(guild.Poe1).IndexOf("caducada", StringComparison.OrdinalIgnoreCase) >= 0
                 ? Theme.Orange : Theme.Faint;
-            paint.Text(GuildRoster.Name + " · " + GuildRoster.Status, Theme.Ui(10.5f), rosterColor,
+            paint.Text(GuildRoster.Name(guild.Poe1) + " · " + GuildRoster.Status(guild.Poe1), Theme.Ui(10.5f), rosterColor,
                        guildBtn.Right + 10, y, w - guildBtn.Right - 28, StringAlignment.Near);
 
             y += 42;
@@ -322,11 +331,11 @@ namespace Gili
         {
             var font = Theme.Semi(11.5f);
             const float height = 26, pad = 11;
-            var widths = new float[Poe2Leagues.Labels.Length];
+            var widths = new float[PoeLeagues.Labels.Length];
             float total = 4;
             for (int i = 0; i < widths.Length; i++)
             {
-                widths[i] = paint.Measure(Poe2Leagues.Labels[i], font) + pad * 2;
+                widths[i] = paint.Measure(PoeLeagues.Labels[i], font) + pad * 2;
                 total += widths[i];
             }
 
@@ -337,10 +346,10 @@ namespace Gili
                 int k = i;
                 var r = new RectangleF(ox, cy - height / 2 + 2, widths[i], height - 4);
                 bool on = (mask & (1 << i)) != 0;
-                Color c = Poe2Leagues.ColorFor(i);
+                Color c = PoeLeagues.ColorFor(i);
                 if (on) paint.FillRound(r, r.Height / 2, Theme.WithAlpha(c, 0.22f));
                 else if (Hover(id + i)) paint.FillRound(r, r.Height / 2, Theme.FillHover);
-                paint.TextCenter(Poe2Leagues.Labels[i], font, on ? c : Theme.Sub, r.X + r.Width / 2, cy);
+                paint.TextCenter(PoeLeagues.Labels[i], font, on ? c : Theme.Sub, r.X + r.Width / 2, cy);
                 AddHit(r, id + i, delegate { toggle(k); });
                 ox += widths[i];
             }

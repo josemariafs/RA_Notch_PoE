@@ -45,7 +45,7 @@ namespace Gili
     {
         const float FloatGap = 8f, Pad = 30f, BubbleSize = 34f, BubbleGap = 8f;
         const int AgendaPage = 3, SystemPage = 4, NotifPage = 5, ClipboardPage = 6, ShelfPage = 7, SettingsPage = 8;
-        const int WeatherPage = 20, GuildPage = 21, AssistantPage = 22;
+        const int WeatherPage = 20, GuildPage = 21;
         const int AppBarMessage = Native.WM_APP + 0x31;
         static readonly Guid PowerSourceGuid = new Guid("5D3E9A59-E9D5-4B00-A6BD-FF34FF516548");
         static readonly Guid BatteryPercentGuid = new Guid("A7AD8041-B45A-4CAE-87A3-EECBB468A9E1");
@@ -166,17 +166,10 @@ namespace Gili
                 if (FullScreenSize && expanded) return;
                 // Double pin: the panel was explicitly asked to stay open.
                 if (PinOpen) return;
-                // Voice mode is hands-free: the panel must stay open while it listens.
-                if (AiVoice && AiPageVisible) { leaveTimer.Start(); return; }
-                // Keep the AI page open while its prompt or request is active.
-                if (aiInputActive) { leaveTimer.Start(); return; }
-                if (aiBusy) { leaveTimer.Start(); return; }
-                // A fresh answer should stay readable even though the pointer is in another app.
-                if (DateTime.UtcNow < aiHoldUntil) { leaveTimer.Start(); return; }
                 // Moving the island (e.g. changing its anchor in Settings) leaves the pointer behind;
                 // give it a moment to reach the new position before auto-closing the panel.
                 if (DateTime.UtcNow < repositionUntil) { leaveTimer.Start(); return; }
-                if (!pointerInside && expanded && Environment.GetEnvironmentVariable("NOTCH_KEEP_OPEN") != "1") { expanded = false; StopVoiceSession(); Kick(); }
+                if (!pointerInside && expanded && Environment.GetEnvironmentVariable("NOTCH_KEEP_OPEN") != "1") { expanded = false; Kick(); }
             };
             fullscreenTimer.Interval = 350;
             fullscreenTimer.Tick += delegate { fullscreenTimer.Stop(); CheckFullscreen(); };
@@ -189,8 +182,7 @@ namespace Gili
                 var cp = base.CreateParams;
                 cp.Style = Native.WS_POPUP;
                 cp.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_TOPMOST;
-                // The inline AI prompt needs real keyboard focus; everything else stays non-activating.
-                if (!aiInputActive) cp.ExStyle |= Native.WS_EX_NOACTIVATE;
+                cp.ExStyle |= Native.WS_EX_NOACTIVATE;
                 return cp;
             }
         }
@@ -212,9 +204,6 @@ namespace Gili
 
             winEventProc = delegate
             {
-                // Remember the app the user is working in; the AI screen questions use it later.
-                IntPtr foreground = Native.GetForegroundWindow();
-                if (foreground != IntPtr.Zero && foreground != Handle) aiContextWindow = foreground;
                 fullscreenTimer.Stop();
                 fullscreenTimer.Start();
             };
@@ -323,8 +312,6 @@ namespace Gili
             guild.Stop();
             StopFeeds();
             StopBrightness();
-            aiCaretTimer.Stop();
-            DisposeVoice();
             fps.Stop();
             gpu.Dispose();
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
@@ -339,7 +326,7 @@ namespace Gili
                     OnClipboardUpdate();
                     return;
                 case Native.WM_MOUSEACTIVATE:
-                    m.Result = (IntPtr)(aiInputActive ? Native.MA_ACTIVATE : Native.MA_NOACTIVATE);
+                    m.Result = (IntPtr)Native.MA_NOACTIVATE;
                     return;
                 case Native.WM_POWERBROADCAST:
                     ReadPower();
@@ -948,12 +935,10 @@ namespace Gili
             if (page == SystemPage || FullScreenSize) ResumeStats();
             pageSpring.Snap(idx);
             Kick();
-            SyncVoice();
         }
 
         void SetPage(int pg)
         {
-            if (aiInputActive && pg != page) { aiInput = ""; aiCaret = 0; EndAssistantInput(true); }
             var tabs = IslandTabs();
             if (tabs.Length == 0) return;
             int idx = Array.IndexOf(tabs, pg);
@@ -964,7 +949,6 @@ namespace Gili
             if (page == SystemPage || FullScreenSize) ResumeStats();
             pageSpring.Target = idx;
             Kick();
-            SyncVoice();
         }
 
         /// <summary>Keeps the animated tab strip in sync when a settings toggle hides a tab.</summary>
@@ -989,7 +973,6 @@ namespace Gili
             pointerInside = true;
             leaveTimer.Stop();
             // The user is back: once they leave again, the island can collapse as usual.
-            aiHoldUntil = DateTime.MinValue;
             if (!expanded && !notchDragPending && !notchDragging) { hoverTimer.Stop(); hoverTimer.Start(); }
         }
 

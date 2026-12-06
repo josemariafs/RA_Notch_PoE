@@ -5,12 +5,27 @@ using System.Diagnostics;
 
 namespace Gili
 {
-    /// <summary>The guild ladder tab: the top 20 clan characters in the selected league.</summary>
+    /// <summary>The guild ladder tab: the top 20 clan characters in the selected leagues.</summary>
     partial class IslandForm
     {
         bool GuildEnabled { get { return settings.GetBool("poe2.enabled", true); } }
 
-        int GuildLeagueIndex { get { return Poe2Leagues.Clamp(settings.GetInt("poe2.league", 0)); } }
+        /// <summary>Bit mask of the leagues selected in Settings (0..3 = SC, HC, SSF, SSF HC).</summary>
+        int GuildLeagueMask
+        {
+            get
+            {
+                int mask = settings.GetInt("poe2.leagues", -1);
+                if (mask < 0)
+                {
+                    // Migrate the old single-league setting.
+                    int index = Poe2Leagues.Clamp(settings.GetInt("poe2.league", 0));
+                    mask = 1 << index;
+                }
+                mask &= 0xF;
+                return mask == 0 ? 1 : mask;
+            }
+        }
 
         bool guildWired;
 
@@ -22,27 +37,13 @@ namespace Gili
                 guildWired = true;
                 guild.Changed += delegate { Post(delegate { Kick(); }); };
             }
-            guild.SetLeague(GuildLeagueIndex);
+            guild.SetLeagues(GuildLeagueMask);
             guild.Start();
         }
 
         void StopGuild()
         {
             guild.Stop();
-        }
-
-        GuildPlayer GuildTopPlayer()
-        {
-            List<GuildPlayer> list = guild.Top;
-            return list.Count > 0 ? list[0] : null;
-        }
-
-        static Color GuildMedal(int rank)
-        {
-            if (rank == 1) return Color.FromArgb(255, 236, 197, 92);
-            if (rank == 2) return Color.FromArgb(255, 198, 203, 214);
-            if (rank == 3) return Color.FromArgb(255, 208, 142, 92);
-            return Theme.Faint;
         }
 
         static string GuildAge(DateTime utc)
@@ -60,7 +61,7 @@ namespace Gili
             List<GuildPlayer> list = guild.Top;
 
             paint.Text("Ranking · " + GuildRoster.GuildName, Theme.Semi(12.5f), Theme.Text, 18, 54);
-            paint.TextRight(guild.LeagueName, Theme.Ui(11f), Theme.Sub, w - 18, 54);
+            paint.TextRight(guild.LeagueLabel, Theme.Ui(11f), Theme.Sub, w - 18, 54);
 
             string subtitle = list.Count == 0
                 ? "Top " + Poe2GuildService.TopCount
@@ -81,7 +82,7 @@ namespace Gili
                 paint.TextCenter(loading ? "Cargando el ranking…" : "Sin datos de la guild", Theme.Semi(14f), Theme.Sub, w / 2, 208);
                 paint.TextCenter(loading
                     ? "Se consulta poe.ninja cada 5 minutos"
-                    : "Comprueba la conexión o elige otra liga en Ajustes", Theme.Ui(11.5f), Theme.Faint, w / 2, 230);
+                    : "Comprueba la conexión o elige ligas en Ajustes", Theme.Ui(11.5f), Theme.Faint, w / 2, 230);
                 return;
             }
 
@@ -97,18 +98,25 @@ namespace Gili
                 string id = "guild" + i;
                 if (Hover(id)) paint.FillRound(cell, 12, Theme.Fill);
 
-                Color medal = GuildMedal(i + 1);
-                paint.Text((i + 1).ToString(), Theme.Semi(10.5f), medal, cell.X + 8, cell.Y + 12);
+                Color leagueColor = Poe2Leagues.ColorForUrl(player.LeagueUrl);
 
-                paint.Text(player.Character, Theme.Semi(12f), Theme.Text, cell.X + 26, cell.Y + 11,
-                           cell.Width - 62, StringAlignment.Near);
-                paint.TextRight(player.Level.ToString(), Theme.Semi(14f), i < 3 ? medal : Theme.Text,
+                // League stripe + rank + level + short code all share the league colour.
+                paint.FillRound(new RectangleF(cell.X + 2, cell.Y + 8, 3f, cell.Height - 16), 1.5f, leagueColor);
+                paint.Text((i + 1).ToString(), Theme.Semi(10.5f), leagueColor, cell.X + 13, cell.Y + 12);
+
+                paint.Text(player.Character, Theme.Semi(12f), Theme.Text, cell.X + 28, cell.Y + 11,
+                           cell.Width - 64, StringAlignment.Near);
+                paint.TextRight(player.Level.ToString(), Theme.Semi(14f), leagueColor,
                                 cell.Right - 8, cell.Y + 12);
 
+                string code = Poe2Leagues.ShortLabelForUrl(player.LeagueUrl);
+                float codeW = string.IsNullOrEmpty(code) ? 0 : paint.Measure(code, Theme.Semi(8.5f)) + 8;
                 string sub = player.AccountDisplay;
                 if (!string.IsNullOrEmpty(player.ClassName)) sub += " · " + player.ClassName;
-                paint.Text(sub, Theme.Ui(9.5f), Theme.Faint, cell.X + 26, cell.Y + 25,
-                           cell.Width - 34, StringAlignment.Near);
+                paint.Text(sub, Theme.Ui(9.5f), Theme.Faint, cell.X + 28, cell.Y + 25,
+                           cell.Width - 36 - codeW, StringAlignment.Near);
+                if (codeW > 0)
+                    paint.TextRight(code, Theme.Semi(8.5f), leagueColor, cell.Right - 8, cell.Y + 25);
 
                 GuildPlayer target = player;
                 AddHit(cell, id, delegate { OpenGuildPlayer(target); });

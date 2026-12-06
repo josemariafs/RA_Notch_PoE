@@ -9,11 +9,12 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 - **Música**: título, artista, carátula, controles y visualizador (WASAPI).
   Colores del notch según la carátula; letra sincronizada desde LRCLIB.
 - **Ranking de la guild (Path of Exile 2)**: top 20 de los jugadores de
-  **Mediavida** ordenados por nivel en la liga elegida (**Softcore**,
-  **Hardcore**, **SSF** o **SSF HC**). Los datos salen de
+  **Mediavida** ordenados por nivel en las ligas elegidas (**Softcore**,
+  **Hardcore**, **SSF** y/o **SSF HC**, selección múltiple). Los datos salen de
   [poe.ninja](https://poe.ninja) cada 5 minutos: refresca la lista visible y rota
-  unas pocas cuentas más para no saturar. Clic en una fila para abrir el
-  personaje en poe.ninja.
+  unas pocas cuentas más para no saturar. Cada personaje lleva el color de su
+  liga (azul SC, celeste SSF, amarillo HC, naranja SSF HC). Clic en una fila para
+  abrir el personaje en poe.ninja.
 - **Monitoring**: FPS real del juego o app que tengas en primer plano, con
   gráfica de los últimos 60 s, tiempo de fotograma, media, **1% low**, **0,1%
   low** y **jitter**, más tarjetas con mini-gráficas de CPU, RAM, red y GPU
@@ -64,9 +65,10 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   decidir qué enseña la isla colapsada. Gana la primera fuente que tenga algo que
   contar: **Multimedia**, **FPS del juego**, **Ranking PoE2** u **Hora y tiempo**
   (siempre disponible, hace de reserva). Si suena música se ve la música; si
-  paras y un juego está presentando, saltan los FPS; si no hay juego pero hay
-  ranking, se ve el primer jugador de la guild; si no, la hora y el tiempo. Cada
-  fila muestra su estado actual (Sonando / Sin juego / #1 Jugador · 97 / Siempre).
+  paras y un juego está presentando, saltan los FPS; si el ranking tiene la
+  prioridad, la isla muestra los FPS del juego y al hacer clic abre el ranking;
+  si no, la hora y el tiempo. Cada fila muestra su estado actual (Sonando / Sin
+  juego / 120 FPS / Siempre).
 
 Lo específico de la versión original (horarios de rezo, Ramadán y pomodoro)
 queda fuera de la interfaz.
@@ -106,13 +108,17 @@ El icono de la app está en `assets/notch.ico`; se puede regenerar con
 
 ## Ranking de la guild (PoE2)
 
-- La liga se elige en **Ajustes → Liga PoE2**: Softcore, Hardcore, SSF o SSF HC.
-  El nombre real de la liga (p. ej. *Runes of Aldur*) se resuelve desde poe.ninja
-  y aparece en la cabecera de la pestaña.
+- Las ligas se eligen en **Ajustes → Liga PoE2** con selección múltiple:
+  Softcore, Hardcore, SSF y SSF HC. El ranking combina todas las seleccionadas,
+  ordena por nivel y colorea cada personaje (azul SC, celeste SSF, amarillo HC,
+  naranja SSF HC). El selector se adapta a la temporada actual resolviendo el
+  slug de la liga desde poe.ninja.
 - La primera ejecución recorre el roster y guarda todos los personajes públicos
-  de cada cuenta. Después, cada **5 minutos** refresca el top 20 de la liga
-  seleccionada y rota **6 cuentas** más; cada cuenta es **una sola petición** a
+  de cada cuenta. Después, cada **5 minutos** refresca el top 20 de las ligas
+  seleccionadas y rota **6 cuentas** más; cada cuenta es **una sola petición** a
   poe.ninja.
+- Si el ranking es la prioridad del notch, la isla colapsada muestra los FPS y
+  al hacer clic abre la pestaña del ranking.
 - Si poe.ninja responde `429`, el cliente espera el `Retry-After` indicado.
 - Solo aparecen los personajes que poe.ninja tiene indexados (perfiles públicos
   con actividad). Las cuentas privadas o sin datos quedan fuera del top.

@@ -78,7 +78,7 @@ namespace Gili
             bool hot = Hover("fullCloseBtn");
             paint.FillCircle(close.X + 17, close.Y + 17, 17, hot ? Theme.FillHover : Theme.Fill);
             paint.TextCenter("×", Theme.Semi(19f), Theme.Text, close.X + 17, close.Y + 17);
-            AddHit(close, "fullCloseBtn", delegate { expanded = false; StopVoiceSession(); Kick(); });
+            AddHit(close, "fullCloseBtn", delegate { expanded = false; Kick(); });
         }
 
         void LayoutFullScreen(int[] pages, int cols, out float outW, out float outH)

@@ -51,7 +51,7 @@ namespace Gili
             {
                 case "media": return MediaVisible();
                 case "fps": return gamePid > 0;
-                case "guild": return GuildEnabled && guild.HasData;
+                case "guild": return GuildEnabled;
                 default: return true; // idle: clock and weather are always there
             }
         }
@@ -101,8 +101,7 @@ namespace Gili
                 case "fps":
                     return gamePid > 0 ? ((int)Math.Round(gameFps)) + " FPS" : "Sin juego";
                 case "guild":
-                    GuildPlayer top = GuildTopPlayer();
-                    return top == null ? "Sin datos" : "#1 " + top.Character + " · " + top.Level;
+                    return gamePid > 0 ? ((int)Math.Round(gameFps)) + " FPS" : "Sin juego";
                 default:
                     return "Siempre";
             }

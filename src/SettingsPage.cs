@@ -117,8 +117,8 @@ namespace Gili
                     if (GuildEnabled) StartGuild();
                     else StopGuild();
                     break;
-                case "poe2.league":
-                    guild.SetLeague(GuildLeagueIndex);
+                case "poe2.leagues":
+                    guild.SetLeagues(GuildLeagueMask);
                     break;
                 case "shelf.enabled":
                     AllowDrop = ShelfEnabled;
@@ -241,8 +241,11 @@ namespace Gili
 
             y += 38;
             SettingLabel("Liga PoE2", labelX, y, true);
-            Segmented("poe2league", controlX, y, Poe2Leagues.Labels, GuildLeagueIndex, true,
-                      i => SetSetting("poe2.league", i));
+            LeaguePicker("poe2league", controlX, y, GuildLeagueMask, delegate(int i)
+            {
+                int next = GuildLeagueMask ^ (1 << i);
+                if (next != 0) SetSetting("poe2.leagues", next);
+            });
 
             y += 42;
             float x = labelX;
@@ -300,6 +303,36 @@ namespace Gili
                 ox += widths[i];
             }
             paint.Alpha = baseAlpha;
+            return x + total;
+        }
+
+        /// <summary>Multi-select pill row: every league can be on or off at the same time.</summary>
+        float LeaguePicker(string id, float x, float cy, int mask, Action<int> toggle)
+        {
+            var font = Theme.Semi(11.5f);
+            const float height = 26, pad = 11;
+            var widths = new float[Poe2Leagues.Labels.Length];
+            float total = 4;
+            for (int i = 0; i < widths.Length; i++)
+            {
+                widths[i] = paint.Measure(Poe2Leagues.Labels[i], font) + pad * 2;
+                total += widths[i];
+            }
+
+            paint.FillRound(new RectangleF(x, cy - height / 2, total, height), height / 2, Theme.Fill);
+            float ox = x + 2;
+            for (int i = 0; i < widths.Length; i++)
+            {
+                int k = i;
+                var r = new RectangleF(ox, cy - height / 2 + 2, widths[i], height - 4);
+                bool on = (mask & (1 << i)) != 0;
+                Color c = Poe2Leagues.ColorFor(i);
+                if (on) paint.FillRound(r, r.Height / 2, Theme.WithAlpha(c, 0.22f));
+                else if (Hover(id + i)) paint.FillRound(r, r.Height / 2, Theme.FillHover);
+                paint.TextCenter(Poe2Leagues.Labels[i], font, on ? c : Theme.Sub, r.X + r.Width / 2, cy);
+                AddHit(r, id + i, delegate { toggle(k); });
+                ox += widths[i];
+            }
             return x + total;
         }
 

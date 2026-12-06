@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -88,6 +89,66 @@ namespace Gili
         {
             return index < 0 ? 0 : index >= Count ? Count - 1 : index;
         }
+
+        /// <summary>Index of the league a character belongs to, or -1 when it is not one of the four.</summary>
+        public static int IndexOfUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return -1;
+            lock (sync)
+            {
+                for (int i = 0; i < keys.Length; i++)
+                    if (string.Equals(keys[i], url, StringComparison.OrdinalIgnoreCase)) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>Colour code: blue SC, light blue SSF, yellow HC, orange SSF HC.</summary>
+        public static Color ColorFor(int index)
+        {
+            switch (Clamp(index))
+            {
+                case 0: return Color.FromArgb(255, 74, 158, 255);
+                case 1: return Color.FromArgb(255, 235, 199, 94);
+                case 2: return Color.FromArgb(255, 92, 205, 240);
+                default: return Color.FromArgb(255, 240, 140, 60);
+            }
+        }
+
+        public static Color ColorForUrl(string url)
+        {
+            int index = IndexOfUrl(url);
+            return index >= 0 ? ColorFor(index) : Theme.Faint;
+        }
+
+        public static string ShortLabel(int index)
+        {
+            switch (Clamp(index))
+            {
+                case 0: return "SC";
+                case 1: return "HC";
+                case 2: return "SSF";
+                default: return "SSF HC";
+            }
+        }
+
+        public static string ShortLabelForUrl(string url)
+        {
+            int index = IndexOfUrl(url);
+            return index >= 0 ? ShortLabel(index) : "";
+        }
+
+        /// <summary>Summary used in the page header: one label, several, or "all".</summary>
+        public static string LabelForMask(int mask)
+        {
+            mask &= 0xF;
+            if (mask == 0) return "Sin ligas";
+            if (mask == 0xF) return "Todas las ligas";
+            var parts = new List<string>();
+            for (int i = 0; i < Count; i++)
+                if ((mask & (1 << i)) != 0) parts.Add(Labels[i]);
+            return string.Join(" · ", parts.ToArray());
+        }
+
 
         /// <summary>Reads index-state and rebuilds the four slugs (at most every 12 h).</summary>
         public static void Resolve(bool force)
@@ -304,7 +365,7 @@ namespace Gili
 
         List<GuildPlayer> top = new List<GuildPlayer>();
         int totalWithLeague;
-        int leagueIndex;
+        volatile int leagueMask = 1;
         string status = "Iniciando…";
         DateTime updatedUtc = DateTime.MinValue;
 
@@ -340,9 +401,9 @@ namespace Gili
             get { lock (sync) return updatedUtc; }
         }
 
-        public string LeagueName
+        public string LeagueLabel
         {
-            get { return Poe2Leagues.Name(leagueIndex); }
+            get { return Poe2Leagues.LabelForMask(leagueMask); }
         }
 
         public bool HasData
@@ -350,9 +411,11 @@ namespace Gili
             get { lock (sync) return top.Count > 0; }
         }
 
-        public void SetLeague(int index)
+        public void SetLeagues(int mask)
         {
-            leagueIndex = Poe2Leagues.Clamp(index);
+            mask &= 0xF;
+            if (mask == 0) mask = 1;
+            leagueMask = mask;
             leagueChanged = true;
             Recompute();
             RaiseChanged();
@@ -553,8 +616,8 @@ namespace Gili
 
         void Recompute()
         {
-            int index = Poe2Leagues.Clamp(leagueIndex);
-            string leagueKey = Poe2Leagues.Key(index);
+            int mask = leagueMask & 0xF;
+            if (mask == 0) mask = 1;
             var players = new List<GuildPlayer>();
             int total = 0;
             long newestTicks = 0;
@@ -567,7 +630,8 @@ namespace Gili
                     GuildCharacter best = null;
                     foreach (var c in pair.Value.Characters)
                     {
-                        if (!string.Equals(c.LeagueUrl, leagueKey, StringComparison.OrdinalIgnoreCase)) continue;
+                        int league = Poe2Leagues.IndexOfUrl(c.LeagueUrl);
+                        if (league < 0 || (mask & (1 << league)) == 0) continue;
                         if (best == null || Better(c, best)) best = c;
                     }
                     if (best == null) continue;

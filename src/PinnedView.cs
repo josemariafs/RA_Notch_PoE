@@ -74,7 +74,6 @@ namespace Gili
             pageSpring.Snap(idx);
             if (p == SystemPage) ResumeStats();
             Kick();
-            SyncVoice();
         }
 
         void PinnedText(out char icon, out Color accent, out string title, out string detail)
@@ -150,17 +149,11 @@ namespace Gili
             }
             else if (p == GuildPage)
             {
-                icon = Theme.IconTrophy;
-                accent = Theme.Orange;
-                GuildPlayer top = GuildTopPlayer();
-                if (top == null)
-                {
-                    title = "Sin datos";
-                    detail = "Ranking PoE2";
-                    return;
-                }
-                title = "#1 " + top.Character;
-                detail = "Nv. " + top.Level + " · " + top.ClassName + " · " + guild.LeagueName;
+                // The notch shows the game's FPS; clicking it opens the guild ranking.
+                icon = Theme.IconSystem;
+                accent = gamePid > 0 ? FpsColor(gameFps) : Theme.Sub;
+                title = gamePid > 0 ? ((int)Math.Round(gameFps)) + " FPS" : "Sin juego";
+                detail = "Ranking PoE2";
             }
             else if (p == SystemPage)
             {

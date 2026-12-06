@@ -145,50 +145,8 @@ namespace Gili
             else if (p == SystemPage)
             {
                 icon = Theme.IconSystem;
-                string metric = SummaryFromPriority ? "fps" : MonitorMetric;
-                if (metric == "auto") metric = gamePid > 0 ? "fps" : "auto";
-                switch (metric)
-                {
-                    case "fps":
-                        accent = FpsColor(gameFps);
-                        title = gamePid > 0 ? ((int)Math.Round(gameFps)) + " FPS" : "Sin juego";
-                        break;
-                    case "cpu":
-                        accent = CpuColor;
-                        title = "CPU " + ((int)Math.Round(cpuLoad * 100)) + "%";
-                        break;
-                    case "ram":
-                        accent = RamColor;
-                        title = "RAM " + Gb(ramUsedGb);
-                        break;
-                    case "net":
-                        accent = DownColor;
-                        title = "↓ " + Speed(downBps);
-                        break;
-                    case "gpu":
-                        accent = GpuColor;
-                        title = gpu.Available ? "GPU " + ((int)Math.Round(gpuLoad * 100)) + "%" : "GPU —";
-                        break;
-                    case "low1":
-                        accent = Theme.Orange;
-                        title = frameStats != null ? "1% low " + ((int)Math.Round(frameStats.OnePercentLow)) + " FPS" : "1% low —";
-                        break;
-                    case "low01":
-                        accent = Theme.Red;
-                        title = frameStats != null ? "0,1% low " + ((int)Math.Round(frameStats.PointOnePercentLow)) + " FPS" : "0,1% low —";
-                        break;
-                    case "jitter":
-                        accent = frameStats != null ? MoodColor(JitterMood(frameStats.JitterMs)) : Theme.DefaultAccent;
-                        title = frameStats != null
-                            ? "Jitter ±" + frameStats.JitterMs.ToString("0.0").Replace('.', ',') + " ms"
-                            : "Jitter —";
-                        break;
-                    default:
-                        // Automatic with no game: keep a useful system summary in the pinned badge.
-                        accent = CpuColor;
-                        title = "CPU " + ((int)Math.Round(cpuLoad * 100)) + "% · RAM " + Gb(ramUsedGb);
-                        break;
-                }
+                title = MonitorSummaryText();
+                accent = MetricColor(MonitorMetric);
                 detail = "";
             }
         }
@@ -202,7 +160,7 @@ namespace Gili
             if (p == SystemPage)
             {
                 // No icon and no app name: just the selected datum, centred.
-                bool face = MonitorMetric == "jitter" && frameStats != null;
+                bool face = MonitorMetrics.Count == 1 && MonitorMetric == "jitter" && frameStats != null;
                 float sw = paint.Measure(title, Theme.Semi(MonitorTitleSize));
                 float extra = face ? 24f : 0f;
                 return Math.Min(360, Math.Max(86 + extra, sw + 28 + extra));
@@ -247,7 +205,7 @@ namespace Gili
                     // Minimal shape: the value and a tiny label, directly on the black island.
                     string number, label;
                     MonitorBadge(out number, out label);
-                    bool jitterFace = MonitorMetric == "jitter" && frameStats != null;
+                    bool jitterFace = MonitorMetrics.Count == 1 && MonitorMetric == "jitter" && frameStats != null;
                     paint.TextCenter(number, Theme.Semi(number.Length <= 3 ? 13.5f : 12f), accent,
                                      jitterFace ? cx - 4 : cx, cy - 4);
                     paint.TextCenter(label, Theme.Ui(6.5f), Theme.Sub, cx, cy + 10);
@@ -292,7 +250,7 @@ namespace Gili
             else if (p == SystemPage)
             {
                 // Monitoring summary: only the selected datum, no icon and no app name.
-                bool face = MonitorMetric == "jitter" && frameStats != null;
+                bool face = MonitorMetrics.Count == 1 && MonitorMetric == "jitter" && frameStats != null;
                 float total = paint.Measure(title, Theme.Semi(MonitorTitleSize)) + (face ? 24f : 0f);
                 float x = (w - total) / 2f;
                 if (face)

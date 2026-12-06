@@ -22,10 +22,10 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   (uso y VRAM). La ventana de análisis se puede cambiar entre **10 s, 30 s y
   60 s**; las pausas de más de 500 ms se ignoran para no falsear los lows. El
   FPS se mide con ETW (`DxgKrnl`) y la GPU con los contadores de Windows, sin
-  administrador; solo mientras la pestaña está abierta o fijada. Si la fijas,
-  la isla colapsada muestra solo el dato elegido, sin icono ni nombre de la app:
-  clic sobre FPS, CPU, RAM, red, GPU, 1% low, 0,1% low o jitter en la pestaña
-  desplegada para elegirlo (en Minimal lleva una etiqueta pequeña).
+  administrador; solo mientras Monitoring está visible o la prioridad del notch
+  lo necesita. En la pestaña se eligen hasta **3 datos** (FPS, CPU, RAM, red,
+  GPU, 1% low, 0,1% low o jitter) y la isla colapsada los muestra juntos cuando
+  Monitoring gana la prioridad; en Minimal se muestra el primero.
   El jitter lleva una carita para interpretarlo: feliz ≤1 ms, normal hasta
   2,5 ms, triste hasta 5 ms y llorando por encima de 5 ms.
 - **Tiempo**: Open-Meteo (global, sin clave), con hora a hora.
@@ -63,12 +63,12 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   - **Reducido**: línea fina siempre hasta apoyar el ratón en el borde superior.
 - **Prioridad del notch** (Ajustes → Prioridad del notch): arrastra las filas para
   decidir qué enseña la isla colapsada. Gana la primera fuente que tenga algo que
-  contar: **Multimedia**, **FPS del juego**, **Ranking PoE2** u **Hora y tiempo**
+  contar: **Multimedia**, **Monitoring**, **Ranking PoE2** u **Hora y tiempo**
   (siempre disponible, hace de reserva). Si suena música se ve la música; si
-  paras y un juego está presentando, saltan los FPS; si el ranking tiene la
-  prioridad, la isla muestra los FPS del juego y al hacer clic abre el ranking;
-  si no, la hora y el tiempo. Cada fila muestra su estado actual (Sonando / Sin
-  juego / 120 FPS / Siempre).
+  paras, se ven hasta **3 datos de Monitoring** elegidos en su pestaña; si el
+  ranking tiene la prioridad, la isla muestra los FPS del juego y al hacer clic
+  abre el ranking; si no, la hora y el tiempo. Cada fila muestra su estado actual
+  (Sonando / 144 FPS · CPU 39% / Sin juego / Siempre).
 
 Lo específico de la versión original (horarios de rezo, Ramadán y pomodoro)
 queda fuera de la interfaz.

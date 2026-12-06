@@ -429,7 +429,7 @@ namespace Gili
 
         void DrawMonitorSettings(float y)
         {
-            paint.Text("La métrica se elige dentro de la pestaña Monitoring.", Theme.Ui(10.5f), Theme.Faint,
+            paint.Text("Hasta 3 métricas se eligen dentro de la pestaña Monitoring.", Theme.Ui(10.5f), Theme.Faint,
                        18, y + 6, 404, StringAlignment.Near);
         }
 

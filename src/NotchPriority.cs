@@ -13,7 +13,7 @@ namespace Gili
     partial class IslandForm
     {
         static readonly string[] NotchSources = { "media", "fps", "guild", "idle" };
-        static readonly string[] NotchSourceLabels = { "Multimedia", "FPS del juego", "Ranking PoE2", "Hora y tiempo" };
+        static readonly string[] NotchSourceLabels = { "Multimedia", "Monitoring", "Ranking PoE2", "Hora y tiempo" };
 
         const float PriorityRowH = 26f, PriorityRowGap = 4f, PriorityRowX = 18f;
         const float PriorityListTopDefault = 632f;
@@ -50,7 +50,7 @@ namespace Gili
             switch (id)
             {
                 case "media": return MediaVisible();
-                case "fps": return gamePid > 0;
+                case "fps": return true;
                 case "guild": return GuildEnabled;
                 default: return true; // idle: clock and weather are always there
             }
@@ -77,12 +77,6 @@ namespace Gili
             get { return SummaryPageForWinner(NotchWinner()); }
         }
 
-        /// <summary>The summary always comes from the automatic priority order; the pin only keeps the panel open.</summary>
-        bool SummaryFromPriority
-        {
-            get { return true; }
-        }
-
         string NotchSourceStatus(string id)
         {
             switch (id)
@@ -91,7 +85,7 @@ namespace Gili
                     if (!mediaInfo.Present) return "Sin música";
                     return mediaInfo.Playing ? "Sonando" : "En pausa";
                 case "fps":
-                    return gamePid > 0 ? ((int)Math.Round(gameFps)) + " FPS" : "Sin juego";
+                    return MonitorSummaryText();
                 case "guild":
                     return gamePid > 0 ? ((int)Math.Round(gameFps)) + " FPS" : "Sin juego";
                 default:

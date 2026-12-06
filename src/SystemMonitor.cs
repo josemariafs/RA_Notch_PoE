@@ -56,12 +56,12 @@ namespace Gili
             statsTimer.Tick += delegate
             {
                 // The FPS counter also runs while the collapsed notch waits for a game: that is how
-                // the priority order can switch to FPS on its own. CPU/RAM/GPU are only needed while
-                // the Monitoring page is actually on screen.
+                // the priority order can switch to FPS on its own. CPU/RAM/GPU are needed while the
+                // Monitoring page is on screen or when Monitoring is the winning notch summary.
                 if (!StatsWanted()) { StopStats(); return; }
                 string before = NotchWinner();
                 if (!fps.Running) fps.Start();
-                if (MonitoringVisible()) SampleStats();
+                if (MonitoringVisible() || NotchWinner() == "fps") SampleStats();
                 SampleFps();
                 // Repaint when the chosen source changed, when the FPS number is on screen, or when
                 // the Monitoring page is open. The state watch also catches the media pause timeout.
@@ -269,24 +269,57 @@ namespace Gili
             }
         }
 
-        /// <summary>Which datum the pinned/collapsed Monitoring summary shows. "auto" = FPS while
-        /// a game is presenting, otherwise CPU/RAM. The expanded page selects it by clicking a tile.</summary>
-        string MonitorMetric
+        static readonly string[] MonitorMetricKeys = { "fps", "cpu", "ram", "net", "gpu", "low1", "low01", "jitter" };
+
+        bool IsMetricKey(string metric)
+        {
+            for (int i = 0; i < MonitorMetricKeys.Length; i++)
+                if (MonitorMetricKeys[i] == metric) return true;
+            return false;
+        }
+
+        /// <summary>Up to three Monitoring tiles shown in the collapsed notch.</summary>
+        List<string> MonitorMetrics
         {
             get
             {
-                string m = settings.Get("monitor.pin", "auto");
-                return m == "fps" || m == "cpu" || m == "ram" || m == "net" || m == "gpu" ||
-                       m == "low1" || m == "low01" || m == "jitter" ? m : "auto";
+                string raw = settings.Get("monitor.pins", "");
+                if (raw.Length == 0)
+                {
+                    raw = settings.Get("monitor.pin", "fps");
+                    if (raw == "auto") raw = "fps";
+                }
+
+                var list = new List<string>();
+                foreach (string part in raw.Split(','))
+                {
+                    string metric = part.Trim();
+                    if (IsMetricKey(metric) && !list.Contains(metric) && list.Count < 3) list.Add(metric);
+                }
+                if (list.Count == 0) list.Add("fps");
+                return list;
             }
+        }
+
+        bool IsMetricSelected(string metric)
+        {
+            return MonitorMetrics.Contains(metric);
+        }
+
+        /// <summary>First selected datum; used by the Minimal shape.</summary>
+        string MonitorMetric
+        {
+            get { return MonitorMetrics[0]; }
         }
 
         float MonitorTitleSize
         {
             get
             {
-                string m = SummaryFromPriority ? "fps" : MonitorMetric;
-                return (m == "fps" || m == "auto") && gamePid > 0 ? 14f : 12f;
+                List<string> list = MonitorMetrics;
+                if (list.Count > 1) return 11.5f;
+                string metric = list[0];
+                return (metric == "fps" || metric == "auto") && gamePid > 0 ? 14f : 12f;
             }
         }
 
@@ -320,18 +353,30 @@ namespace Gili
 
         void SelectMetric(string metric)
         {
-            // Clicking the already-selected tile returns to the automatic FPS/CPU summary.
-            string next = PinnedPage == SystemPage && MonitorMetric == metric ? "auto" : metric;
-            settings.Set("monitor.pin", next);
-            if (PinnedPage != SystemPage) settings.Set("pin", SystemPage.ToString());
+            if (!IsMetricKey(metric)) return;
+
+            var list = MonitorMetrics;
+            if (list.Contains(metric))
+            {
+                if (list.Count > 1) list.Remove(metric);
+            }
+            else if (list.Count < 3)
+            {
+                list.Add(metric);
+            }
+
+            settings.Set("monitor.pins", string.Join(",", list.ToArray()));
             settings.Save();
-            if (PinnedPage == SystemPage) ResumeStats();
             Kick();
         }
 
         void MonitorBadge(out string number, out string label)
         {
-            string metric = MonitorMetric;
+            MetricValue(MonitorMetric, out number, out label);
+        }
+
+        void MetricValue(string metric, out string number, out string label)
+        {
             if (metric == "auto") metric = gamePid > 0 ? "fps" : "cpu";
             switch (metric)
             {
@@ -382,6 +427,47 @@ namespace Gili
                     label = "CPU";
                     break;
             }
+        }
+
+        Color MetricColor(string metric)
+        {
+            switch (metric)
+            {
+                case "fps": return gamePid > 0 ? FpsColor(gameFps) : Theme.Sub;
+                case "cpu": return CpuColor;
+                case "ram": return RamColor;
+                case "net": return DownColor;
+                case "gpu": return GpuColor;
+                case "low1": return Theme.Orange;
+                case "low01": return Theme.Red;
+                case "jitter": return frameStats != null ? MoodColor(JitterMood(frameStats.JitterMs)) : Theme.DefaultAccent;
+                default: return Theme.DefaultAccent;
+            }
+        }
+
+        string MetricSummary(string metric)
+        {
+            string number, label;
+            MetricValue(metric, out number, out label);
+            switch (metric)
+            {
+                case "fps": return number + " FPS";
+                case "cpu": return "CPU " + number;
+                case "ram": return "RAM " + number + " GB";
+                case "net": return "↓ " + number + " " + label;
+                case "gpu": return "GPU " + number;
+                case "low1": return "1% " + number;
+                case "low01": return "0,1% " + number;
+                case "jitter": return "±" + number + " ms";
+                default: return label + " " + number;
+            }
+        }
+
+        string MonitorSummaryText()
+        {
+            var parts = new List<string>();
+            foreach (string metric in MonitorMetrics) parts.Add(MetricSummary(metric));
+            return string.Join(" · ", parts.ToArray());
         }
 
         void SampleFps()
@@ -447,7 +533,7 @@ namespace Gili
         void DrawStatCard(RectangleF r, string metric, string label, string value, string extra,
                           Color accent, Queue<float> history, float max, int window)
         {
-            bool selected = MonitorMetric == metric;
+            bool selected = IsMetricSelected(metric);
             paint.FillRound(r, 11, selected ? Theme.WithAlpha(accent, 0.13f) : Hover("mon." + metric) ? Theme.FillHover : Theme.Fill);
             if (selected)
             {
@@ -466,7 +552,7 @@ namespace Gili
 
         void DrawFrameCard(RectangleF r, string metric, string label, string value, Color accent)
         {
-            bool selected = MonitorMetric == metric;
+            bool selected = IsMetricSelected(metric);
             paint.FillRound(r, 11, selected ? Theme.WithAlpha(accent, 0.13f) : Hover("mon." + metric) ? Theme.FillHover : Theme.Fill);
             if (selected)
             {
@@ -596,11 +682,11 @@ namespace Gili
             bool live = fps.Running;
             paint.FillCircle(w - 58, 54, 3.5f, live ? Theme.Green : Theme.Orange);
             paint.Text(live ? "en vivo" : "sin datos", Theme.Ui(10.5f), live ? Theme.Sub : Theme.Faint, w - 50, 54);
-            paint.Text("Clic en un dato para fijarlo en la isla", Theme.Ui(9.5f), Theme.Faint, 18, 72);
+            paint.Text("Clic en hasta 3 datos para mostrarlos en el notch", Theme.Ui(9.5f), Theme.Faint, 18, 72);
 
             // The big FPS block is itself a selectable tile for the collapsed summary.
             var hero = new RectangleF(12, 78, 196, 116);
-            bool fpsSelected = MonitorMetric == "fps";
+            bool fpsSelected = IsMetricSelected("fps");
             if (fpsSelected)
             {
                 Color fc = FpsColor(gameFps);

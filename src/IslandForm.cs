@@ -501,12 +501,12 @@ namespace Gili
             if (toast != null) return toast.View;
             if ((AutoHide || SmartQuiet()) && !revealed) return View.Hint;
             // A pinned tab is an explicit choice, except for the summaries the priority list drives
-            // (music, FPS, agents): those switch automatically so a game or a song takes over.
+            // (music, FPS, ranking): those switch automatically so a game or a song takes over.
             if (PinnedPage >= 0 && !PriorityManagedPage(PinnedPage)) return View.Pinned;
             if (SoonMeeting() != null) return View.MeetingSoon;
             string winner = NotchWinner();
             if (winner == "media") return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
-            if (winner == "fps" || winner == "agents") return View.Pinned;
+            if (winner == "fps" || winner == "guild") return View.Pinned;
             return View.Idle;
         }
 

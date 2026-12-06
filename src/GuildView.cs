@@ -69,7 +69,8 @@ namespace Gili
 
             string status = guild.Status;
             DateTime updated = guild.UpdatedUtc;
-            if (updated != DateTime.MinValue) status += " · " + GuildAge(updated);
+            if (status == "Actualizado" && updated != DateTime.MinValue) status = "Datos de " + GuildAge(updated);
+            else if (updated != DateTime.MinValue) status += " · " + GuildAge(updated);
             paint.TextRight(status, Theme.Ui(10.5f), Theme.Faint, w - 18, 71);
 
             if (list.Count == 0)

@@ -109,8 +109,6 @@ namespace Gili
         /// <summary>The hint line quietly shows what is going on: timer, music or an upcoming prayer.</summary>
         Color HintColor()
         {
-            Color? agent = AgentStateColor();
-            if (agent.HasValue) return agent.Value; // the whole line carries the agents' colour
             if (pomo.Running) return PomoColor(pomo.Mode);
             if (mediaInfo.Playing) return mediaInfo.Accent;
             if (PrayerSoon()) return Theme.Prayer;

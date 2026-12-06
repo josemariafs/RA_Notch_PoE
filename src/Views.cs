@@ -358,8 +358,7 @@ namespace Gili
 
         // ---- expanded -----------------------------------------------------------------------
 
-        static readonly int[] AllIslandTabs = { 0, WeatherPage, AgendaPage, ShelfPage, NotifPage, ClipboardPage, AgentsPage, SystemPage, AssistantPage, SettingsPage };
-        const char RobotIcon = '\uE99A';
+        static readonly int[] AllIslandTabs = { 0, WeatherPage, AgendaPage, ShelfPage, NotifPage, ClipboardPage, GuildPage, SystemPage, AssistantPage, SettingsPage };
         const float TabStep = 31f;
 
         /// <summary>Whether a tab/block is enabled. Its settings toggle also hides it from the home grid.</summary>
@@ -370,7 +369,7 @@ namespace Gili
             if (id == ShelfPage) return ShelfEnabled;
             if (id == NotifPage) return NotifEnabled;
             if (id == ClipboardPage) return ClipboardEnabled;
-            if (id == AgentsPage) return HerdrEnabled;
+            if (id == GuildPage) return GuildEnabled;
             return true;
         }
 
@@ -391,7 +390,7 @@ namespace Gili
                 case ShelfPage: return Theme.IconFolder;
                 case NotifPage: return Theme.IconBell;
                 case ClipboardPage: return Theme.IconPaste;
-                case AgentsPage: return RobotIcon;
+                case GuildPage: return Theme.IconTrophy;
                 case SystemPage: return Theme.IconSystem;
                 case AssistantPage: return Theme.IconChat;
                 default: return Theme.IconSettings;
@@ -412,7 +411,6 @@ namespace Gili
                 if (Hover("tab" + i) && !on) paint.FillRound(r, 13, Theme.Fill);
                 paint.Icon(IconForPage(tabs[i]), 14, on ? Theme.Text : Theme.Sub, r.X + 15, r.Y + 13);
                 if (tabs[i] == NotifPage && unreadNotifs > 0) paint.FillCircle(r.X + 22, r.Y + 6, 3.5f, Theme.Green);
-                if (tabs[i] == AgentsPage && HasBlockedAgent()) paint.FillCircle(r.X + 22, r.Y + 6, 3.5f, Theme.Orange);
                 AddHit(r, "tab" + i, delegate { SetPage(tabs[k]); });
             }
 
@@ -481,7 +479,7 @@ namespace Gili
             else if (id == ShelfPage) DrawShelfPage(w, h);
             else if (id == NotifPage) DrawNotifPage(w, h);
             else if (id == ClipboardPage) DrawClipboardPage(w, h);
-            else if (id == AgentsPage) DrawAgentsPage(w, h);
+            else if (id == GuildPage) DrawGuildPage(w, h);
             else if (id == SystemPage) DrawSystemPage(w, h);
             else if (id == AssistantPage) DrawAssistantPage(w, h);
             else DrawSettingsPage(w, h);
@@ -683,14 +681,14 @@ namespace Gili
             {
                 case 2: return 238;           // prayer + Hijri/weather strip
                 case WeatherPage: return 262;
-                case AgentsPage: return 288;
+                case GuildPage: return 478;
                 case SystemPage: return 400;
                 case AssistantPage: return 340;
                 case AgendaPage: return 250;
                 case NotifPage: return 250;
                 case ClipboardPage: return 226;
                 case ShelfPage: return 232;
-                case SettingsPage: return 772;
+                case SettingsPage: return 810;
                 default: return 212;
             }
         }

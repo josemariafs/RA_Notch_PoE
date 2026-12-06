@@ -114,22 +114,5 @@ namespace Gili
             catch (Exception) { }
             return false;
         }
-
-        /// <summary>Colour of the hint line: the most urgent agent, or none.</summary>
-        Color? AgentStateColor()
-        {
-            if (!herdrOnline || herdrAgents.Count == 0) return null;
-            bool working = false, done = false, idle = false;
-            foreach (var a in herdrAgents)
-            {
-                if (a.Status == "blocked") return Theme.Blocked;
-                if (a.Status == "done") done = true;
-                else if (a.Status == "working") working = true;
-                else idle = true;
-            }
-            if (done) return Theme.Done;
-            if (working) return Theme.Working;
-            return idle ? Theme.Idle : (Color?)null;
-        }
     }
 }

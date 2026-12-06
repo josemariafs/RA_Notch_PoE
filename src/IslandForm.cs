@@ -45,7 +45,7 @@ namespace Gili
     {
         const float FloatGap = 8f, Pad = 30f, BubbleSize = 34f, BubbleGap = 8f;
         const int AgendaPage = 3, SystemPage = 4, NotifPage = 5, ClipboardPage = 6, ShelfPage = 7, SettingsPage = 8;
-        const int WeatherPage = 20, AgentsPage = 21, AssistantPage = 22;
+        const int WeatherPage = 20, GuildPage = 21, AssistantPage = 22;
         const int AppBarMessage = Native.WM_APP + 0x31;
         static readonly Guid PowerSourceGuid = new Guid("5D3E9A59-E9D5-4B00-A6BD-FF34FF516548");
         static readonly Guid BatteryPercentGuid = new Guid("A7AD8041-B45A-4CAE-87A3-EECBB468A9E1");
@@ -58,9 +58,7 @@ namespace Gili
         readonly PrivacyWatcher privacy = new PrivacyWatcher();
         readonly Pomodoro pomo = new Pomodoro();
         readonly Painter paint = new Painter();
-        readonly HerdrService herdr = new HerdrService();
-        List<HerdrAgent> herdrAgents = new List<HerdrAgent>();
-        bool herdrOnline;
+        readonly Poe2GuildService guild = new Poe2GuildService();
 
         // ---- live state -------------------------------------------------------------------
         MediaInfo mediaInfo = MediaInfo.None;
@@ -100,7 +98,6 @@ namespace Gili
         readonly Spring pageSpring = new Spring(0, 320, 32, 0.002f), volumeBar = new Spring(0.5f, 320, 30, 0.001f);
         readonly Spring topGap = new Spring(FloatGap, 380, 27, 0.02f);
         readonly Spring slide = new Spring(0.5f, 300, 34, 0.0005f); // horizontal anchor, 0 = left, 1 = right
-        readonly Spring agentScroll = new Spring(0, 320, 32, 0.002f);
         Rectangle slideMonitor;
         Color bgColor;
         View current = View.Idle, previous = View.Idle;
@@ -252,7 +249,7 @@ namespace Gili
             UpdateEdgeWatch();
             StartClipboard();
             StartNotifications();
-            StartHerdr();
+            StartGuild();
             StartBrightness();
             StartStats();
             if (StatsWanted()) ResumeStats();
@@ -269,17 +266,6 @@ namespace Gili
             opacity.Target = 1;
             clockTimer.Start();
             Kick();
-
-            if (Environment.GetEnvironmentVariable("NOTCH_TEST_TOAST") == "1")
-            {
-                var soon = new WinTimer { Interval = 1500 };
-                soon.Tick += delegate
-                {
-                    soon.Stop(); soon.Dispose();
-                    ShowAgentToast(RobotIcon, Theme.Done, "Agente terminado", "pinturillo · OpenCode");
-                };
-                soon.Start();
-            }
 
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "--video") > 0)
             {
@@ -306,7 +292,7 @@ namespace Gili
                 {
                     start.Stop(); start.Dispose();
                     string p = (Environment.GetEnvironmentVariable("NOTCH_PAGE") ?? "").ToLowerInvariant();
-                    int id = p == "agents" || p == "agentes" ? AgentsPage
+                    int id = p == "guild" || p == "poe2" || p == "ranking" || p == "agentes" ? GuildPage
                            : p == "weather" || p == "clima" ? WeatherPage
                            : p == "agenda" || p == "calendar" || p == "calendario" ? AgendaPage
                            : p == "settings" || p == "ajustes" ? SettingsPage
@@ -335,7 +321,7 @@ namespace Gili
             SavePomo();
             StopClipboard();
             StopNotifications();
-            herdr.Stop();
+            guild.Stop();
             StopFeeds();
             StopBrightness();
             aiCaretTimer.Stop();
@@ -574,7 +560,7 @@ namespace Gili
                 case View.TimerDone: return new SizeF(372, 118);
                 case View.Adzan: return new SizeF(372, 112);
                 case View.Info: return new SizeF(InfoWidth(), 40);
-                case View.Hint: return new SizeF(56 + 90 * Ease.OutCubic(dwellProgress), (AgentStateColor().HasValue ? 8f : 4f) + 2 * dwellProgress);
+                case View.Hint: return new SizeF(56 + 90 * Ease.OutCubic(dwellProgress), 4f + 2 * dwellProgress);
                 case View.Clip: return new SizeF(ClipToastWidth(toast != null ? toast.Data as ClipItem : null), toast != null && toast.Data is ClipItem && ((ClipItem)toast.Data).Kind == ClipKind.Image ? 70 : 44);
                 case View.Rain: return new SizeF(340, 44);
                 case View.Notif: return new SizeF(380, 62);
@@ -642,7 +628,7 @@ namespace Gili
         bool SpringsMoving(DateTime now)
         {
             return !sw.Settled || !sh.Settled || !sr.Settled || !bubble.Settled || !opacity.Settled ||
-                   !pageSpring.Settled || !volumeBar.Settled || !topGap.Settled || !lyricScroll.Settled || !clipScroll.Settled || !notifScroll.Settled || !agendaScroll.Settled || !brightnessBar.Settled || !agentScroll.Settled || !slide.Settled ||
+                   !pageSpring.Settled || !volumeBar.Settled || !topGap.Settled || !lyricScroll.Settled || !clipScroll.Settled || !notifScroll.Settled || !agendaScroll.Settled || !brightnessBar.Settled || !slide.Settled ||
                    PrioritySlotsMoving() || bgColor != TargetBg() ||
                    (now - switchedUtc).TotalSeconds < 0.45 ||
                    (toast != null && (now - toast.Shown).TotalSeconds < 1.0);
@@ -653,7 +639,7 @@ namespace Gili
             var now = DateTime.UtcNow;
             float dt = (float)Math.Min(0.05, Math.Max(0.001, (now - lastFrameUtc).TotalSeconds));
             lastFrameUtc = now;
-            sw.Step(dt); sh.Step(dt); sr.Step(dt); bubble.Step(dt); opacity.Step(dt); pageSpring.Step(dt); volumeBar.Step(dt); topGap.Step(dt); lyricScroll.Step(dt); clipScroll.Step(dt); notifScroll.Step(dt); agendaScroll.Step(dt); brightnessBar.Step(dt); agentScroll.Step(dt); slide.Step(dt);
+            sw.Step(dt); sh.Step(dt); sr.Step(dt); bubble.Step(dt); opacity.Step(dt); pageSpring.Step(dt); volumeBar.Step(dt); topGap.Step(dt); lyricScroll.Step(dt); clipScroll.Step(dt); notifScroll.Step(dt); agendaScroll.Step(dt); brightnessBar.Step(dt); slide.Step(dt);
             StepPrioritySlots(dt);
             bgColor = StepColor(bgColor, TargetBg(), dt);
             UpdateBands(dt, now);
@@ -677,7 +663,6 @@ namespace Gili
 
             bool moving = SpringsMoving(now);
             bool live = VisualizerVisible() || now < glowUntil || (expanded && page == 0 && mediaInfo.Playing) ||
-                        (expanded && page == AgentsPage) ||
                         (LyricsReady && mediaInfo.Playing && (current == View.Media || current == View.Lyric)) ||
                         (toast != null && IsAnimatedToast(current) && (now - toast.Shown).TotalSeconds < 3.5);
             if (!moving && !live) frameTimer.Stop();
@@ -943,7 +928,6 @@ namespace Gili
 
         int DefaultPage()
         {
-            if (HerdrEnabled && HasBlockedAgent()) return AgentsPage;
             if (unreadNotifs > 0 && NotifEnabled) return NotifPage;
             return 0;
         }
@@ -1230,11 +1214,6 @@ namespace Gili
             if (expanded && page == AgendaPage)
             {
                 ScrollAgenda(e.Delta);
-                return;
-            }
-            if (expanded && page == AgentsPage)
-            {
-                ScrollAgents(e.Delta);
                 return;
             }
             // The assistant never scrolls: its answers are brief and auto-fit.

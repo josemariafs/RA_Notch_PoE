@@ -135,6 +135,7 @@ namespace Gili
         public const char IconBolt = '', IconMic = '', IconCam = '', IconMusic = '';
         public const char IconMoon = '', IconSun = '', IconTimer = '', IconReset = '', IconPin = '';
         public const char IconBell = '', IconBellOff = '', IconChat = '';
+        public const char IconTrophy = '\uE7C1';
 
         static string ui = "Segoe UI", semi = "Segoe UI Semibold", icons;
         static FontStyle semiStyle = FontStyle.Regular;

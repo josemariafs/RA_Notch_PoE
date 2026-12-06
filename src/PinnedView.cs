@@ -21,7 +21,7 @@ namespace Gili
         static bool IsPinnable(int page)
         {
             return page == 0 || page == WeatherPage || page == AgendaPage || page == ShelfPage || page == NotifPage ||
-                   page == ClipboardPage || page == AgentsPage || page == SystemPage || page == AssistantPage;
+                   page == ClipboardPage || page == GuildPage || page == SystemPage || page == AssistantPage;
         }
 
         /// <summary>Double pin: the island stays open instead of shrinking back into the notch.</summary>
@@ -148,30 +148,19 @@ namespace Gili
                 title = "Portapapeles";
                 detail = clips.Count > 0 ? clips[0].Preview : "Nada copiado";
             }
-            else if (p == AgentsPage)
+            else if (p == GuildPage)
             {
-                icon = RobotIcon;
-                accent = Theme.Working;
-                int blocked = 0, working = 0, done = 0;
-                HerdrAgent first = null;
-                foreach (var a in herdrAgents)
+                icon = Theme.IconTrophy;
+                accent = Theme.Orange;
+                GuildPlayer top = GuildTopPlayer();
+                if (top == null)
                 {
-                    if (a.Status == "blocked") { blocked++; if (first == null) first = a; }
-                    else if (a.Status == "working") { working++; if (first == null) first = a; }
-                    else if (a.Status == "done") done++;
-                }
-                if (!herdrOnline)
-                {
-                    title = "Herdr no está abierto";
-                    detail = "Agentes";
+                    title = "Sin datos";
+                    detail = "Ranking PoE2";
                     return;
                 }
-                if (blocked > 0) { title = blocked + (blocked == 1 ? " agente te espera" : " agentes te esperan"); accent = Theme.Blocked; }
-                else if (working > 0) { title = working + (working == 1 ? " trabajando" : " trabajando"); accent = Theme.Working; }
-                else if (done > 0) { title = done + (done == 1 ? " listo" : " listos"); accent = Theme.Done; }
-                else if (herdrAgents.Count > 0) { title = herdrAgents.Count + " inactivos"; accent = Theme.Idle; }
-                else { title = "Sin agentes"; detail = "Herdr"; return; }
-                detail = first != null ? first.Project + " · " + AgentLabel(first.Agent) : "Herdr";
+                title = "#1 " + top.Character;
+                detail = "Nv. " + top.Level + " · " + top.ClassName + " · " + guild.LeagueName;
             }
             else if (p == AssistantPage)
             {

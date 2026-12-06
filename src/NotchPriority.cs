@@ -12,8 +12,8 @@ namespace Gili
     /// </summary>
     partial class IslandForm
     {
-        static readonly string[] NotchSources = { "media", "fps", "agents", "idle" };
-        static readonly string[] NotchSourceLabels = { "Multimedia", "FPS del juego", "Agentes Herdr", "Hora y tiempo" };
+        static readonly string[] NotchSources = { "media", "fps", "guild", "idle" };
+        static readonly string[] NotchSourceLabels = { "Multimedia", "FPS del juego", "Ranking PoE2", "Hora y tiempo" };
 
         const float PriorityRowH = 26f, PriorityRowGap = 4f, PriorityRowX = 18f;
         const float PriorityListTopDefault = 632f;
@@ -32,6 +32,7 @@ namespace Gili
             foreach (string part in settings.Get("notch.order", "").Split(','))
             {
                 string id = part.Trim().ToLowerInvariant();
+                if (id == "agents") id = "guild"; // order saved by an older version
                 if (Array.IndexOf(NotchSources, id) >= 0 && !order.Contains(id)) order.Add(id);
             }
             foreach (string id in NotchSources) if (!order.Contains(id)) order.Add(id);
@@ -50,7 +51,7 @@ namespace Gili
             {
                 case "media": return MediaVisible();
                 case "fps": return gamePid > 0;
-                case "agents": return AgentsBusy();
+                case "guild": return GuildEnabled && guild.HasData;
                 default: return true; // idle: clock and weather are always there
             }
         }
@@ -66,19 +67,12 @@ namespace Gili
         int SummaryPageForWinner(string winner)
         {
             if (winner == "fps") return SystemPage;
-            if (winner == "agents") return AgentsPage;
+            if (winner == "guild") return GuildPage;
             return -1;
         }
 
-        bool AgentsBusy()
-        {
-            if (!HerdrEnabled || !herdrOnline) return false;
-            foreach (var a in herdrAgents) if (a.Working || a.Blocked) return true;
-            return false;
-        }
-
         /// <summary>The priority list drives these summaries, so a pin on them no longer freezes the notch.</summary>
-        static bool PriorityManagedPage(int page) { return page == 0 || page == SystemPage || page == AgentsPage; }
+        static bool PriorityManagedPage(int page) { return page == 0 || page == SystemPage || page == GuildPage; }
 
         /// <summary>Page shown by the collapsed island: the pin's page, or the preferred automatic source.</summary>
         int SummaryPage
@@ -106,11 +100,9 @@ namespace Gili
                     return mediaInfo.Playing ? "Sonando" : "En pausa";
                 case "fps":
                     return gamePid > 0 ? ((int)Math.Round(gameFps)) + " FPS" : "Sin juego";
-                case "agents":
-                    if (!AgentsBusy()) return "Sin agentes";
-                    int busy = 0;
-                    foreach (var a in herdrAgents) if (a.Working || a.Blocked) busy++;
-                    return busy + (busy == 1 ? " activo" : " activos");
+                case "guild":
+                    GuildPlayer top = GuildTopPlayer();
+                    return top == null ? "Sin datos" : "#1 " + top.Character + " · " + top.Level;
                 default:
                     return "Siempre";
             }

@@ -8,10 +8,12 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 
 - **Música**: título, artista, carátula, controles y visualizador (WASAPI).
   Colores del notch según la carátula; letra sincronizada desde LRCLIB.
-- **Agentes de Herdr**: lista en vivo de los agentes de
-  [Herdr](https://github.com/rama2555) con su estado (`trabajando`, `te espera`,
-  `listo`, `inactivo`), tiempo transcurrido y clic para enfocar el terminal en
-  Herdr. Aviso flotante cuando un agente termina o se bloquea.
+- **Ranking de la guild (Path of Exile 2)**: top 20 de los jugadores de
+  **Mediavida** ordenados por nivel en la liga elegida (**Softcore**,
+  **Hardcore**, **SSF** o **SSF HC**). Los datos salen de
+  [poe.ninja](https://poe.ninja) cada 5 minutos: refresca la lista visible y rota
+  unas pocas cuentas más para no saturar. Clic en una fila para abrir el
+  personaje en poe.ninja.
 - **Monitoring**: FPS real del juego o app que tengas en primer plano, con
   gráfica de los últimos 60 s, tiempo de fotograma, media, **1% low**, **0,1%
   low** y **jitter**, más tarjetas con mini-gráficas de CPU, RAM, red y GPU
@@ -54,15 +56,15 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
 - **Portapapeles**: historial de texto, imágenes y archivos.
 - **Ajustes** en español: tema, forma, **posición del notch (izquierda, centro o
   derecha)**, tamaño, **tipografía (Segoe UI Variable, Inter o Titillium Web)**,
-  visualizador, letra, **aviso de pista**, autoinicio, agentes, notificaciones
+  visualizador, letra, **aviso de pista**, autoinicio, ranking, notificaciones
   y más. Al desactivar
-  Tiempo, Agenda, Estantería, Portapapeles, Agentes o Avisos desaparecen
+  Tiempo, Agenda, Estantería, Portapapeles, Ranking o Avisos desaparecen
   también su pestaña y su tarjeta de **Todo**. El autoinicio se guarda en `settings.ini` y
   se vuelve a crear si una limpieza externa borra la entrada de Windows.
 - **Pinear pestañas**: el icono de pin del panel fija la pestaña actual; con una
   pestaña fijada, la isla colapsada muestra su resumen (tiempo, agenda,
   estantería, notificaciones, portapapeles o el Asistente). **Música, Monitoring
-  y Agentes** quedan fuera del pin: siguen la **Prioridad del notch** (abajo), de
+  y Ranking** quedan fuera del pin: siguen la **Prioridad del notch** (abajo), de
   modo que se turnan solos. Clic en el resumen para abrir la pestaña. Un **segundo
   clic** en el pin activa el **doble pin**: el panel se queda abierto y flotante
   (sin pegarse al borde ni encogerse al apartar el ratón) y se recuerda al
@@ -75,14 +77,13 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
     completa.
   - **Siempre**: notch completo siempre, incluso sobre juegos.
   - **Reducido**: línea fina siempre hasta apoyar el ratón en el borde superior.
-  La línea entera toma el color del estado de los agentes (ámbar/azul/verde/gris).
 - **Prioridad del notch** (Ajustes → Prioridad del notch): arrastra las filas para
   decidir qué enseña la isla colapsada. Gana la primera fuente que tenga algo que
-  contar: **Multimedia**, **FPS del juego**, **Agentes Herdr** u **Hora y tiempo**
+  contar: **Multimedia**, **FPS del juego**, **Ranking PoE2** u **Hora y tiempo**
   (siempre disponible, hace de reserva). Si suena música se ve la música; si
-  paras y un juego está presentando, saltan los FPS; si no hay juego pero un
-  agente trabaja, se ven los agentes; si no, la hora y el tiempo. Cada fila
-  muestra su estado actual (Sonando / Sin juego / 2 activos / Siempre).
+  paras y un juego está presentando, saltan los FPS; si no hay juego pero hay
+  ranking, se ve el primer jugador de la guild; si no, la hora y el tiempo. Cada
+  fila muestra su estado actual (Sonando / Sin juego / #1 Jugador · 97 / Siempre).
 
 Lo específico de la versión original (horarios de rezo, Ramadán y pomodoro)
 queda fuera de la interfaz.
@@ -108,19 +109,34 @@ El icono de la app está en `assets/notch.ico`; se puede regenerar con
 - Con el notch colapsado, **arrástralo** para moverlo a otro monitor: al soltarlo
   se coloca en la posición permitida más cercana (izquierda, centro o derecha)
   del monitor donde esté el cursor, y se guarda para el próximo inicio.
-- Clic en un agente de la pestaña **Agentes** para saltar a su terminal en Herdr.
+- Clic en un jugador de la pestaña **Ranking** para abrir su personaje en poe.ninja.
 - Para ver FPS, abre **Monitoring** con un juego en primer plano (o a pantalla
   completa). La isla no roba el foco, así que el juego sigue siendo la app activa.
 - **Agenda**: en Google Calendar abre *Ajustes › Integrar el calendario* y copia
   la **dirección iCal secreta**; después pulsa el pie de la pestaña Agenda. La
   conexión es solo de lectura y se puede quitar con **Quitar**.
 - Ajustes y datos: `%APPDATA%\RAMeSiAsNotch\settings.ini`.
-- Herdr se detecta en `%LOCALAPPDATA%\Programs\herdr-core\hc.exe`; si no está,
-  el resto del notch sigue funcionando.
+- El roster está embebido en `src/GuildRoster.cs`. Para cambiarlo sin recompilar,
+  crea `%APPDATA%\RAMeSiAsNotch\guild.txt` con una cuenta por línea
+  (`Nombre#1234` o `Nombre-1234`).
+- La caché del ranking vive en `%APPDATA%\RAMeSiAsNotch\poe2guild.json`.
+
+## Ranking de la guild (PoE2)
+
+- La liga se elige en **Ajustes → Liga PoE2**: Softcore, Hardcore, SSF o SSF HC.
+  El nombre real de la liga (p. ej. *Runes of Aldur*) se resuelve desde poe.ninja
+  y aparece en la cabecera de la pestaña.
+- La primera ejecución recorre el roster y guarda todos los personajes públicos
+  de cada cuenta. Después, cada **5 minutos** refresca el top 20 de la liga
+  seleccionada y rota **6 cuentas** más; cada cuenta es **una sola petición** a
+  poe.ninja.
+- Si poe.ninja responde `429`, el cliente espera el `Retry-After` indicado.
+- Solo aparecen los personajes que poe.ninja tiene indexados (perfiles públicos
+  con actividad). Las cuentas privadas o sin datos quedan fuera del top.
 
 ## Créditos y licencia
 
 - Proyecto original: **Gili**, © 2026 Maulana — licencia MIT (ver `LICENSE`).
-- Integración de agentes: lee la CLI pública de **Herdr** (`hc ls --json`).
+- Datos del ranking: [poe.ninja](https://poe.ninja) (API de perfiles pública).
 - Tiempo: datos de [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
 - Letras: [LRCLIB](https://lrclib.net).

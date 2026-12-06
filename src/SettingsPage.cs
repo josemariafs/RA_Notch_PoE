@@ -113,9 +113,12 @@ namespace Gili
                     notifPrimed = false; // re-list without announcing what was already there
                     FetchNotifs(true);
                     break;
-                case "herdr":
-                    if (HerdrEnabled) StartHerdr();
-                    else { herdrAgents = new List<HerdrAgent>(); herdrOnline = false; }
+                case "poe2.enabled":
+                    if (GuildEnabled) StartGuild();
+                    else StopGuild();
+                    break;
+                case "poe2.league":
+                    guild.SetLeague(GuildLeagueIndex);
                     break;
                 case "shelf.enabled":
                     AllowDrop = ShelfEnabled;
@@ -236,6 +239,11 @@ namespace Gili
             Segmented("profile", labelX, y, ProfileLabels, profileIndex, true,
                       i => SetSetting("smart.profile", ProfileKeys[i]));
 
+            y += 38;
+            SettingLabel("Liga PoE2", labelX, y, true);
+            Segmented("poe2league", controlX, y, Poe2Leagues.Labels, GuildLeagueIndex, true,
+                      i => SetSetting("poe2.league", i));
+
             y += 42;
             float x = labelX;
             x = Toggle("tgViz", x, y, "Visualizer", settings.GetBool("visualizer", true),
@@ -250,7 +258,7 @@ namespace Gili
             x = Toggle("tgWeather", x + 6, y, "Tiempo", WeatherEnabled, delegate { SetSetting("weather", !WeatherEnabled); });
             Toggle("tgClip", x + 6, y, "Portapapeles", ClipboardEnabled, delegate { SetSetting("clipboard", !ClipboardEnabled); });
             y += 34;
-            x = Toggle("tgHerdr", labelX, y, "Agentes", HerdrEnabled, delegate { SetSetting("herdr", !HerdrEnabled); });
+            x = Toggle("tgGuild", labelX, y, "Ranking", GuildEnabled, delegate { SetSetting("poe2.enabled", !GuildEnabled); });
             x = Toggle("tgNotif", x + 6, y, "Avisos", NotifEnabled, delegate { SetSetting("notif", !NotifEnabled); });
             x = Toggle("tgShelf", x + 6, y, "Estantería", ShelfEnabled, delegate { SetSetting("shelf.enabled", !ShelfEnabled); });
             Toggle("tgAgenda", x + 6, y, "Agenda", AgendaEnabled, delegate { SetSetting("agenda.enabled", !AgendaEnabled); });

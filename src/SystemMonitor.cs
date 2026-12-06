@@ -192,7 +192,7 @@ namespace Gili
             "explorer", "dwm", "shellexperiencehost", "startmenuexperiencehost", "textinputhost",
             "searchhost", "applicationframehost", "systemsettings", "taskmgr", "opera", "chrome",
             "msedge", "firefox", "brave", "vivaldi", "discord", "spotify", "steam", "steamwebhelper",
-            "mailclient", "herdr-app", "razerappengine", "nzxt cam", "streamdock", "opacitywnd",
+            "mailclient", "razerappengine", "nzxt cam", "streamdock", "opacitywnd",
             "ramesiasnotch", "windowsterminal", "wt", "code", "code-insiders", "devenv",
             "powershell", "pwsh", "cmd", "conhost", "opencode", "nvidia app"
         };

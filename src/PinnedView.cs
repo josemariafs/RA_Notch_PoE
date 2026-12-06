@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 
 namespace Gili
@@ -151,6 +152,26 @@ namespace Gili
             }
         }
 
+        bool MonitorSummaryHasJitter()
+        {
+            return MonitorMetrics.Contains("jitter");
+        }
+
+        void BuildMonitorSummary(out bool hasFps, out string fpsText, out string restText)
+        {
+            hasFps = false;
+            fpsText = "";
+            var rest = new List<string>();
+            foreach (string metric in MonitorMetrics)
+            {
+                if (metric == "jitter") continue;
+                string text = MetricSummary(metric);
+                if (metric == "fps") { hasFps = true; fpsText = text; }
+                else rest.Add(text);
+            }
+            restText = string.Join(" · ", rest.ToArray());
+        }
+
         float PinnedWidth()
         {
             if (Minimal) return 44;
@@ -159,11 +180,18 @@ namespace Gili
             PinnedText(out icon, out accent, out title, out detail);
             if (p == SystemPage)
             {
-                // No icon and no app name: just the selected datum, centred.
-                bool face = MonitorMetrics.Count == 1 && MonitorMetric == "jitter" && frameStats != null;
-                float sw = paint.Measure(title, Theme.Semi(MonitorTitleSize));
-                float extra = face ? 24f : 0f;
-                return Math.Min(360, Math.Max(86 + extra, sw + 28 + extra));
+                bool hasFps; string fpsText, restText;
+                BuildMonitorSummary(out hasFps, out fpsText, out restText);
+                bool face = MonitorSummaryHasJitter();
+                float fpsW = hasFps ? paint.Measure(fpsText, Theme.Semi(13.5f)) : 0f;
+                Font restFont = hasFps ? Theme.Ui(10.5f) : Theme.Semi(MonitorTitleSize);
+                float restW = restText.Length > 0 ? paint.Measure(restText, restFont) : 0f;
+                float sepW = hasFps && (restText.Length > 0 || face) ? paint.Measure(" · ", Theme.Ui(10.5f)) : 0f;
+                float gap = restText.Length > 0 && face ? 6f : 0f;
+                float faceW = face ? 20f : 0f;
+                float content = fpsW + sepW + restW + gap + faceW;
+                if (content <= 0) content = paint.Measure(title, Theme.Semi(MonitorTitleSize));
+                return Math.Min(360, Math.Max(86, content + 28));
             }
             if (p == GuildPage)
             {
@@ -202,14 +230,19 @@ namespace Gili
                 }
                 else if (p == SystemPage)
                 {
-                    // Minimal shape: the value and a tiny label, directly on the black island.
-                    string number, label;
-                    MonitorBadge(out number, out label);
-                    bool jitterFace = MonitorMetrics.Count == 1 && MonitorMetric == "jitter" && frameStats != null;
-                    paint.TextCenter(number, Theme.Semi(number.Length <= 3 ? 13.5f : 12f), accent,
-                                     jitterFace ? cx - 4 : cx, cy - 4);
-                    paint.TextCenter(label, Theme.Ui(6.5f), Theme.Sub, cx, cy + 10);
-                    if (jitterFace) DrawMoodFace(new RectangleF(cx + 8, cy - 12, 11, 11), JitterMood(frameStats.JitterMs));
+                    if (MonitorMetrics.Count == 1 && MonitorMetric == "jitter")
+                    {
+                        int mood = frameStats != null ? JitterMood(frameStats.JitterMs) : 1;
+                        DrawMoodFace(new RectangleF(cx - 11, cy - 11, 22, 22), mood);
+                    }
+                    else
+                    {
+                        // Minimal shape: the value and a tiny label, directly on the black island.
+                        string number, label;
+                        MonitorBadge(out number, out label);
+                        paint.TextCenter(number, Theme.Semi(number.Length <= 3 ? 13.5f : 12f), accent, cx, cy - 4);
+                        paint.TextCenter(label, Theme.Ui(6.5f), Theme.Sub, cx, cy + 10);
+                    }
                 }
                 else if (p == GuildPage)
                 {
@@ -249,16 +282,45 @@ namespace Gili
             }
             else if (p == SystemPage)
             {
-                // Monitoring summary: only the selected datum, no icon and no app name.
-                bool face = MonitorMetrics.Count == 1 && MonitorMetric == "jitter" && frameStats != null;
-                float total = paint.Measure(title, Theme.Semi(MonitorTitleSize)) + (face ? 24f : 0f);
+                bool hasFps; string fpsText, restText;
+                BuildMonitorSummary(out hasFps, out fpsText, out restText);
+                bool face = MonitorSummaryHasJitter();
+                int mood = frameStats != null ? JitterMood(frameStats.JitterMs) : 1;
+
+                float fpsW = hasFps ? paint.Measure(fpsText, Theme.Semi(13.5f)) : 0f;
+                Font restFont = hasFps ? Theme.Ui(10.5f) : Theme.Semi(MonitorTitleSize);
+                float restW = restText.Length > 0 ? paint.Measure(restText, restFont) : 0f;
+                float sepW = hasFps && (restText.Length > 0 || face) ? paint.Measure(" · ", Theme.Ui(10.5f)) : 0f;
+                float gap = restText.Length > 0 && face ? 6f : 0f;
+                float faceW = face ? 20f : 0f;
+                float total = fpsW + sepW + restW + gap + faceW;
                 float x = (w - total) / 2f;
+
+                if (hasFps)
+                {
+                    // FPS is the main datum: larger and coloured, the rest are secondary.
+                    paint.Text(fpsText, Theme.Semi(13.5f), accent, x, cy, w - x, StringAlignment.Near);
+                    x += fpsW;
+                    if (restText.Length > 0 || face)
+                    {
+                        paint.Text(" · ", Theme.Ui(10.5f), Theme.Faint, x, cy);
+                        x += sepW;
+                    }
+                }
+                if (restText.Length > 0)
+                {
+                    paint.Text(restText, restFont, Theme.Sub, x, cy, w - x, StringAlignment.Near);
+                    x += restW;
+                }
                 if (face)
                 {
-                    DrawMoodFace(new RectangleF(x, cy - 9, 18, 18), JitterMood(frameStats.JitterMs));
-                    x += 24f;
+                    if (gap > 0) x += gap;
+                    DrawMoodFace(new RectangleF(x, cy - 9, 18, 18), mood);
                 }
-                paint.Text(title, Theme.Semi(MonitorTitleSize), accent, x, cy, w - x, StringAlignment.Near);
+                else if (total <= 0)
+                {
+                    paint.TextCenter(title, Theme.Semi(MonitorTitleSize), accent, w / 2, cy);
+                }
             }
             else if (p == GuildPage)
             {

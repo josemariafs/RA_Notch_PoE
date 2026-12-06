@@ -297,6 +297,11 @@ namespace Gili
                     if (IsMetricKey(metric) && !list.Contains(metric) && list.Count < 3) list.Add(metric);
                 }
                 if (list.Count == 0) list.Add("fps");
+                if (list.Contains("fps"))
+                {
+                    list.Remove("fps");
+                    list.Insert(0, "fps");
+                }
                 return list;
             }
         }
@@ -458,7 +463,7 @@ namespace Gili
                 case "gpu": return "GPU " + number;
                 case "low1": return "1% " + number;
                 case "low01": return "0,1% " + number;
-                case "jitter": return "±" + number + " ms";
+                case "jitter": return "Jitter";
                 default: return label + " " + number;
             }
         }
@@ -564,13 +569,20 @@ namespace Gili
             paint.Text(label, Theme.Ui(9.5f), Theme.Faint, r.X + 17, r.Y + 12);
             Color valueColor = Theme.Text;
             int mood = -1;
-            if (metric == "jitter" && frameStats != null)
+            if (metric == "jitter")
             {
-                mood = JitterMood(frameStats.JitterMs);
+                mood = frameStats != null ? JitterMood(frameStats.JitterMs) : 1;
                 valueColor = MoodColor(mood);
             }
-            paint.Text(value, Theme.Semi(14f), valueColor, r.X + 10, r.Y + 31, r.Width - 20, StringAlignment.Near);
-            if (mood >= 0) DrawMoodFace(new RectangleF(r.Right - 29, r.Y + 2, 18, 18), mood);
+            if (metric == "jitter")
+            {
+                // Only the face: the numeric jitter value is intentionally hidden.
+                DrawMoodFace(new RectangleF(r.Right - 34, r.Y + 9, 26, 26), mood);
+            }
+            else
+            {
+                paint.Text(value, Theme.Semi(14f), valueColor, r.X + 10, r.Y + 31, r.Width - 20, StringAlignment.Near);
+            }
             AddHit(r, "mon." + metric, delegate { SelectMetric(metric); });
         }
 

@@ -166,7 +166,7 @@ namespace Gili
                 // FullScreen is sticky: leaving the monitor or focusing another app must not close it.
                 if (FullScreenSize && expanded) return;
                 // Double pin: the panel was explicitly asked to stay open.
-                if (PinOpen) return;
+                if (PanelPinned) return;
                 // Moving the island (e.g. changing its anchor in Settings) leaves the pointer behind;
                 // give it a moment to reach the new position before auto-closing the panel.
                 if (DateTime.UtcNow < repositionUntil) { leaveTimer.Start(); return; }
@@ -295,7 +295,7 @@ namespace Gili
                 };
                 start.Start();
             }
-            if (PinOpen) ApplyOpenPin();
+            if (PanelPinned) ApplyOpenPin();
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -503,9 +503,6 @@ namespace Gili
             if (expanded) return View.Expanded;
             if (toast != null) return toast.View;
             if ((AutoHide || SmartQuiet()) && !revealed) return View.Hint;
-            // A pinned tab is an explicit choice, except for the summaries the priority list drives
-            // (music, FPS, ranking): those switch automatically so a game or a song takes over.
-            if (PinnedPage >= 0 && !PriorityManagedPage(PinnedPage)) return View.Pinned;
             if (SoonMeeting() != null) return View.MeetingSoon;
             string winner = NotchWinner();
             if (winner == "media") return LyricOnScreen(DateTime.UtcNow) ? View.Lyric : View.Media;
@@ -575,7 +572,7 @@ namespace Gili
                 default: r = size.Height / 2; break;
             }
             // A notch hangs from the screen edge: gently rounded bottom corners instead of pill ends.
-            if (Notch && !PinOpen) r = Math.Min(r, size.Height <= 46 ? 13f : size.Height <= 90 ? 20f : 30f);
+            if (Notch) r = Math.Min(r, size.Height <= 46 ? 13f : size.Height <= 90 ? 20f : 30f);
             return r;
         }
 
@@ -597,7 +594,7 @@ namespace Gili
             bubble.Target = BubbleWanted() ? 1 : 0;
             opacity.Target = 1;
             bool full = FullScreenSize && current == View.Expanded;
-            topGap.Target = current == View.Hint || (Notch && !PinOpen) || full ? 0 : FloatGap;
+            topGap.Target = current == View.Hint || Notch || full ? 0 : FloatGap;
             UpdateClickThrough();
             spectrum.SetActive(VisualizerVisible() && !spectrum.Failed && !mediaInfo.TrackKey.StartsWith("demo"));
             if (!frameTimer.Enabled)
@@ -728,7 +725,7 @@ namespace Gili
             shellRect = new RectangleF(cx - W / 2, gap, W, H);
             float cy = gap + Math.Min(H, 40f) / 2f;
             // Notch shape: the top corners straighten as the island touches the screen edge.
-            float topR = Notch && !PinOpen ? R * Ease.Clamp01(gap / FloatGap) : R;
+            float topR = Notch ? R * Ease.Clamp01(gap / FloatGap) : R;
 
             // As the island shrinks into the hint line it changes from the theme background to the line colour.
             float hintness = Ease.Clamp01((22f - H) / 16f);
@@ -762,7 +759,7 @@ namespace Gili
                 }
                 // Notch: the ears (concave fillets) grow in as the island reaches the screen edge, so it looks like it
                 // grows out of the bezel. Body and ears are one shape, so solid themes and glass both fill it.
-                float ear = Notch && !PinOpen ? NotchEar * Ease.Clamp01(1 - gap / FloatGap) * (1 - Ease.Clamp01(hintness * 1.5f)) : 0;
+                float ear = Notch ? NotchEar * Ease.Clamp01(1 - gap / FloatGap) * (1 - Ease.Clamp01(hintness * 1.5f)) : 0;
                 using (var shape = ear > 0.5f ? Theme.NotchPath(shellRect, R, ear) : Theme.Round(shellRect, topR, R))
                 {
                     if (glass) DrawGlass(shape, shellRect, ear);
@@ -1316,7 +1313,7 @@ namespace Gili
                 Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
             if (fs == fullscreen) return;
             fullscreen = fs;
-            if (fs && !PinOpen) expanded = false;
+            if (fs && !PanelPinned) expanded = false;
             Kick();
         }
 

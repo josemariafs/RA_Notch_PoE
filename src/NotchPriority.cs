@@ -71,24 +71,16 @@ namespace Gili
             return -1;
         }
 
-        /// <summary>The priority list drives these summaries, so a pin on them no longer freezes the notch.</summary>
-        static bool PriorityManagedPage(int page) { return page == 0 || page == SystemPage || page == GuildPage; }
-
-        /// <summary>Page shown by the collapsed island: the pin's page, or the preferred automatic source.</summary>
+        /// <summary>Page shown by the collapsed island: always the winning priority source.</summary>
         int SummaryPage
         {
-            get
-            {
-                int pin = PinnedPage;
-                if (pin >= 0 && !PriorityManagedPage(pin)) return pin;
-                return SummaryPageForWinner(NotchWinner());
-            }
+            get { return SummaryPageForWinner(NotchWinner()); }
         }
 
-        /// <summary>True while the summary comes from the automatic order instead of a pinned page.</summary>
+        /// <summary>The summary always comes from the automatic priority order; the pin only keeps the panel open.</summary>
         bool SummaryFromPriority
         {
-            get { int pin = PinnedPage; return pin < 0 || PriorityManagedPage(pin); }
+            get { return true; }
         }
 
         string NotchSourceStatus(string id)

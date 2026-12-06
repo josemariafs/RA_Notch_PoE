@@ -416,17 +416,10 @@ namespace Gili
             if (page != SettingsPage)
             {
                 var pr = new RectangleF(326, 12, 30, 26);
-                bool pinned = PinnedPage == page;
-                bool open = PinOpen;
+                bool pinned = PinnedPage >= 0;
                 if (Hover("pin")) paint.FillRound(pr, 13, Theme.Fill);
-                if (pinned) paint.FillRound(pr, 13, Theme.WithAlpha(Theme.DefaultAccent, open ? 0.34f : 0.2f));
+                if (pinned) paint.FillRound(pr, 13, Theme.WithAlpha(Theme.DefaultAccent, 0.2f));
                 paint.Icon(PinIcon, 13.5f, pinned ? Theme.DefaultAccent : Theme.Sub, pr.X + 15, pr.Y + 13);
-                // Two tiny dots mark the double pin: the panel will not collapse.
-                if (open)
-                {
-                    paint.FillCircle(pr.Right - 6, pr.Y + 5, 2.4f, Theme.DefaultAccent);
-                    paint.FillCircle(pr.Right - 11, pr.Y + 5, 2.4f, Theme.DefaultAccent);
-                }
                 int pinPage = page;
                 AddHit(pr, "pin", delegate { TogglePin(pinPage); });
             }

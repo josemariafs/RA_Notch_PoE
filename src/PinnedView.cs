@@ -24,41 +24,27 @@ namespace Gili
                    page == ClipboardPage || page == GuildPage || page == SystemPage;
         }
 
-        /// <summary>Double pin: the island stays open instead of shrinking back into the notch.</summary>
-        bool PinOpen
+        /// <summary>Pinned: the panel stays expanded on the current tab, anchored to the notch.</summary>
+        bool PanelPinned
         {
-            get { return PinnedPage >= 0 && settings.GetBool("pin.open", false); }
+            get { return PinnedPage >= 0; }
         }
 
         void TogglePin(int page)
         {
             if (!IsPinnable(page)) return;
-            bool open = settings.GetBool("pin.open", false);
-            if (PinnedPage != page)
+            if (PanelPinned)
             {
-                // First click: pin this tab as the collapsed summary.
-                settings.Set("pin", page.ToString());
-                settings.Set("pin.open", false);
-            }
-            else if (!open)
-            {
-                // Second click: double pin, keep the whole panel open and floating.
-                settings.Set("pin", page.ToString());
-                settings.Set("pin.open", true);
+                settings.Set("pin", "");
             }
             else
             {
-                // Third click: unpin completely.
-                settings.Set("pin", "");
-                settings.Set("pin.open", false);
-            }
-            settings.Save();
-            if (PinnedPage == SystemPage) ResumeStats();
-            if (PinOpen)
-            {
+                settings.Set("pin", page.ToString());
                 expanded = true;
                 revealed = true;
             }
+            settings.Save();
+            if (PinnedPage == SystemPage) ResumeStats();
             Kick();
         }
 
@@ -70,6 +56,7 @@ namespace Gili
             int idx = Array.IndexOf(tabs, p);
             if (idx < 0) return;
             expanded = true;
+            revealed = true;
             page = p;
             pageSpring.Snap(idx);
             if (p == SystemPage) ResumeStats();

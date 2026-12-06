@@ -49,15 +49,11 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   Tiempo, Agenda, Estantería, Portapapeles, Ranking o Avisos desaparecen
   también su pestaña y su tarjeta de **Todo**. El autoinicio se guarda en `settings.ini` y
   se vuelve a crear si una limpieza externa borra la entrada de Windows.
-- **Pinear pestañas**: el icono de pin del panel fija la pestaña actual; con una
-  pestaña fijada, la isla colapsada muestra su resumen (tiempo, agenda,
-  estantería, notificaciones o portapapeles). **Música, Monitoring
-  y Ranking** quedan fuera del pin: siguen la **Prioridad del notch** (abajo), de
-  modo que se turnan solos. Clic en el resumen para abrir la pestaña. Un **segundo
-  clic** en el pin activa el **doble pin**: el panel se queda abierto y flotante
-  (sin pegarse al borde ni encogerse al apartar el ratón) y se recuerda al
-  reiniciar. Un tercer clic lo desactiva. El doble pin se marca con dos puntos
-  junto al icono.
+- **Fijar el panel**: el icono de pin mantiene el panel desplegado en la
+  pestaña actual, como si hubieras hecho clic en el notch. Queda anclado a la
+  forma del notch (no flota) y se recuerda al reiniciar. Un segundo clic lo
+  suelta. La isla colapsada sigue mostrando la **Prioridad del notch**; el pin
+  ya no fija el resumen de una pestaña.
 - **Modos del notch** (Ajustes → Modo del notch):
   - **Navegador**: notch normal en todas partes; línea fina *click-through* solo
     sobre navegadores.

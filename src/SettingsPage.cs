@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 
 namespace Gili
 {
@@ -455,8 +456,8 @@ namespace Gili
                 int k = i;
                 var r = new RectangleF(ox, cy - height / 2 + 2, widths[i], height - 4);
                 bool on = i == selected;
-                if (on) paint.FillRound(r, r.Height / 2, Theme.IsLight ? Color.White : Theme.FillHover);
-                else if (enabled && Hover(id + i)) paint.FillRound(r, r.Height / 2, Theme.Fill);
+                if (on) FillSegment(r, r.Height / 2, i == 0, i == options.Length - 1, Theme.IsLight ? Color.White : Theme.FillHover);
+                else if (enabled && Hover(id + i)) FillSegment(r, r.Height / 2, i == 0, i == options.Length - 1, Theme.Fill);
                 paint.TextCenter(options[i], font, on ? Theme.Text : Theme.Sub, r.X + r.Width / 2, cy);
                 if (enabled && !on) AddHit(r, id + i, delegate { pick(k); });
                 ox += widths[i];
@@ -486,13 +487,41 @@ namespace Gili
                 var r = new RectangleF(ox, cy - height / 2 + 2, widths[i], height - 4);
                 bool on = (mask & (1 << i)) != 0;
                 Color c = PoeLeagues.ColorFor(i);
-                if (on) paint.FillRound(r, r.Height / 2, Theme.WithAlpha(c, 0.22f));
-                else if (Hover(id + i)) paint.FillRound(r, r.Height / 2, Theme.FillHover);
+                if (on) FillSegment(r, r.Height / 2, i == 0, i == widths.Length - 1, Theme.WithAlpha(c, 0.22f));
+                else if (Hover(id + i)) FillSegment(r, r.Height / 2, i == 0, i == widths.Length - 1, Theme.FillHover);
                 paint.TextCenter(PoeLeagues.Labels[i], font, on ? c : Theme.Sub, r.X + r.Width / 2, cy);
                 AddHit(r, id + i, delegate { toggle(k); });
                 ox += widths[i];
             }
             return x + total;
+        }
+
+        /// <summary>Fills a segment with rounded outer corners only.</summary>
+        void FillSegment(RectangleF r, float radius, bool leftRound, bool rightRound, Color color)
+        {
+            using (var path = SegmentPath(r, radius, leftRound, rightRound))
+                paint.G.FillPath(paint.B(color), path);
+        }
+
+        static GraphicsPath SegmentPath(RectangleF r, float radius, bool leftRound, bool rightRound)
+        {
+            float d = radius * 2;
+            var path = new GraphicsPath();
+            if (leftRound) path.AddArc(r.X, r.Y, d, d, 180, 90);
+            else path.AddLine(r.X, r.Y, r.X, r.Y);
+            path.AddLine(leftRound ? r.X + radius : r.X, r.Y,
+                         rightRound ? r.Right - radius : r.Right, r.Y);
+            if (rightRound) path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddLine(r.Right, rightRound ? r.Y + radius : r.Y,
+                         r.Right, rightRound ? r.Bottom - radius : r.Bottom);
+            if (rightRound) path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddLine(rightRound ? r.Right - radius : r.Right, r.Bottom,
+                         leftRound ? r.X + radius : r.X, r.Bottom);
+            if (leftRound) path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.AddLine(r.X, leftRound ? r.Bottom - radius : r.Bottom,
+                         r.X, leftRound ? r.Y + radius : r.Y);
+            path.CloseFigure();
+            return path;
         }
 
         /// <summary>On/off chip with a dot; returns its right edge.</summary>

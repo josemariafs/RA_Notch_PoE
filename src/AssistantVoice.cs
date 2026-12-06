@@ -30,7 +30,7 @@ namespace Gili
 
         bool AiPageVisible
         {
-            get { return expanded && (FullScreenSize || page == AssistantPage); }
+            get { return expanded && page == AssistantPage; }
         }
 
         void ToggleAiVoice()

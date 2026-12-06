@@ -21,7 +21,7 @@ namespace Gili
         static bool IsPinnable(int page)
         {
             return page == 0 || page == WeatherPage || page == AgendaPage || page == ShelfPage || page == NotifPage ||
-                   page == ClipboardPage || page == GuildPage || page == SystemPage || page == AssistantPage;
+                   page == ClipboardPage || page == GuildPage || page == SystemPage;
         }
 
         /// <summary>Double pin: the island stays open instead of shrinking back into the notch.</summary>
@@ -161,16 +161,6 @@ namespace Gili
                 }
                 title = "#1 " + top.Character;
                 detail = "Nv. " + top.Level + " · " + top.ClassName + " · " + guild.LeagueName;
-            }
-            else if (p == AssistantPage)
-            {
-                icon = Theme.IconChat;
-                accent = Theme.DefaultAccent;
-                title = aiBusy ? "Pensando…" : "Asistente IA";
-                if (aiBusy) detail = aiQuestion.Length > 0 ? PinPreview(aiQuestion, 46) : "DeepSeek 4.1 Flash";
-                else if (aiAnswer.Length > 0) detail = PinPreview(aiAnswer, 64);
-                else if (aiQuestion.Length > 0) detail = PinPreview(aiQuestion, 64);
-                else detail = "DeepSeek 4.1 Flash";
             }
             else if (p == SystemPage)
             {

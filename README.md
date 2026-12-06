@@ -26,23 +26,6 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   desplegada para elegirlo (en Minimal lleva una etiqueta pequeña).
   El jitter lleva una carita para interpretarlo: feliz ≤1 ms, normal hasta
   2,5 ms, triste hasta 5 ms y llorando por encima de 5 ms.
-- **Asistente IA**: chat breve con **DeepSeek 4.1 Flash** a través de
-  **OpenCode**. Usa la sesión local de OpenCode, así que no guarda claves
-  propias; requiere tener OpenCode instalado y abierto. El botón **Preguntar**
-  abre el campo de texto dentro del propio notch (Enter envía, Shift+Enter
-  salta de línea, Esc cancela) y la respuesta aparece ahí mismo, sin scroll:
-  el asistente responde en dos frases cortas o tres puntos breves, y si aún así
-  no cupiera, reduce un poco el tamaño y recorta con “…” en vez de pedir scroll. El interruptor **Pantalla** adjunta una captura del monitor a la
-  pregunta (el notch queda fuera de la captura); se apaga y se enciende con un
-  clic y se recuerda entre reinicios. Con Pantalla activo también se envía el
-  título y el proceso de la ventana que estabas usando y una búsqueda web
-  relacionada, para que el modelo identifique el juego o la app y responda con
-  información específica de ese título. El icono de **micrófono** activa el modo
-  manos libres: escucha en español (reconocedor de voz de Windows), envía la
-  pregunta sola y lee la respuesta con la voz SAPI instalada. Mientras la voz
-  está activa el panel se mantiene abierto; en el campo de texto, el micrófono
-  dicta en vez de enviar. Todo el audio se procesa en el equipo. No ejecuta
-  herramientas ni modifica archivos.
 - **Tiempo**: Open-Meteo (global, sin clave), con hora a hora.
 - **Agenda**: tus eventos de **Google Calendar** en modo **solo lectura**, con
   vista de la semana, cuenta atrás en la isla y aviso antes de empezar (con
@@ -63,7 +46,7 @@ Un notch para Windows inspirado en Nusa y Dynamic Island, basado en **Gili** de
   se vuelve a crear si una limpieza externa borra la entrada de Windows.
 - **Pinear pestañas**: el icono de pin del panel fija la pestaña actual; con una
   pestaña fijada, la isla colapsada muestra su resumen (tiempo, agenda,
-  estantería, notificaciones, portapapeles o el Asistente). **Música, Monitoring
+  estantería, notificaciones o portapapeles). **Música, Monitoring
   y Ranking** quedan fuera del pin: siguen la **Prioridad del notch** (abajo), de
   modo que se turnan solos. Clic en el resumen para abrir la pestaña. Un **segundo
   clic** en el pin activa el **doble pin**: el panel se queda abierto y flotante

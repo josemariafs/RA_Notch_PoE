@@ -297,7 +297,6 @@ namespace Gili
                            : p == "agenda" || p == "calendar" || p == "calendario" ? AgendaPage
                            : p == "settings" || p == "ajustes" ? SettingsPage
                            : p == "monitoring" || p == "monitor" ? SystemPage
-                           : p == "assistant" || p == "asistente" || p == "ia" ? AssistantPage
                            : p == "notif" ? NotifPage : 0;
                     revealed = true;
                     Expand(id);
@@ -1216,8 +1215,6 @@ namespace Gili
                 ScrollAgenda(e.Delta);
                 return;
             }
-            // The assistant never scrolls: its answers are brief and auto-fit.
-            if (expanded && page == AssistantPage) return;
             volume = Ease.Clamp01(volume + e.Delta / 120f * 0.04f);
             volumeBar.Target = volume;
             audio.SetVolume(volume);

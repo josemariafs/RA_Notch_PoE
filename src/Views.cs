@@ -358,7 +358,7 @@ namespace Gili
 
         // ---- expanded -----------------------------------------------------------------------
 
-        static readonly int[] AllIslandTabs = { 0, WeatherPage, AgendaPage, ShelfPage, NotifPage, ClipboardPage, GuildPage, SystemPage, AssistantPage, SettingsPage };
+        static readonly int[] AllIslandTabs = { 0, WeatherPage, AgendaPage, ShelfPage, NotifPage, ClipboardPage, GuildPage, SystemPage, SettingsPage };
         const float TabStep = 31f;
 
         /// <summary>Whether a tab/block is enabled. Its settings toggle also hides it from the home grid.</summary>
@@ -392,7 +392,6 @@ namespace Gili
                 case ClipboardPage: return Theme.IconPaste;
                 case GuildPage: return Theme.IconTrophy;
                 case SystemPage: return Theme.IconSystem;
-                case AssistantPage: return Theme.IconChat;
                 default: return Theme.IconSettings;
             }
         }
@@ -481,7 +480,6 @@ namespace Gili
             else if (id == ClipboardPage) DrawClipboardPage(w, h);
             else if (id == GuildPage) DrawGuildPage(w, h);
             else if (id == SystemPage) DrawSystemPage(w, h);
-            else if (id == AssistantPage) DrawAssistantPage(w, h);
             else DrawSettingsPage(w, h);
         }
 
@@ -683,7 +681,6 @@ namespace Gili
                 case WeatherPage: return 262;
                 case GuildPage: return 478;
                 case SystemPage: return 400;
-                case AssistantPage: return 340;
                 case AgendaPage: return 250;
                 case NotifPage: return 250;
                 case ClipboardPage: return 226;

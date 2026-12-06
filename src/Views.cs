@@ -685,7 +685,7 @@ namespace Gili
                 case NotifPage: return 250;
                 case ClipboardPage: return 226;
                 case ShelfPage: return 232;
-                case SettingsPage: return 810;
+                case SettingsPage: return 848;
                 default: return 212;
             }
         }

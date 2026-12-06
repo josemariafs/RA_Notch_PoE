@@ -372,6 +372,9 @@ namespace Gili
         Thread thread;
         volatile bool running;
         volatile bool leagueChanged;
+        volatile string session = "";
+        volatile bool rosterRefresh;
+        DateTime nextRosterAttemptUtc = DateTime.MinValue;
 
         public event Action Changed;
 
@@ -421,6 +424,25 @@ namespace Gili
             RaiseChanged();
         }
 
+        /// <summary>Sets the user's POESESSID and refreshes the roster when it is stale.</summary>
+        public void SetSession(string value)
+        {
+            session = value == null ? "" : value.Trim();
+            if (session.Length == 0)
+                GuildRoster.SetStatus(GuildRoster.Count + " miembros · roster local");
+            else if (GuildRoster.NeedsRefresh(TimeSpan.FromHours(12)))
+                rosterRefresh = true;
+            leagueChanged = true;
+            RaiseChanged();
+        }
+
+        /// <summary>Forces a guild roster refresh (used after saving the cookie in Settings).</summary>
+        public void RefreshRosterNow()
+        {
+            rosterRefresh = true;
+            leagueChanged = true;
+        }
+
         public void Start()
         {
             if (thread != null) return;
@@ -444,20 +466,27 @@ namespace Gili
         {
             Poe2Leagues.Resolve(true);
 
-            bool needFull;
-            lock (sync)
-            {
-                long last = cache.LastFullScanUtcTicks;
-                needFull = cache.Accounts.Count == 0 ||
-                           (last == 0 || (DateTime.UtcNow - new DateTime(last, DateTimeKind.Utc)).TotalHours >= FullScanHours);
-                Log.Write("poe2: " + cache.Accounts.Count + " cuentas en caché, full=" + needFull);
-            }
-
+            bool needFull = NeedFullScan();
+            lock (sync) Log.Write("poe2: " + cache.Accounts.Count + " cuentas en caché, full=" + needFull);
             if (needFull) FullScan();
 
             while (running)
             {
-                try { RefreshCycle(); }
+                if (!string.IsNullOrEmpty(session) && DateTime.UtcNow >= nextRosterAttemptUtc)
+                    rosterRefresh = true;
+
+                bool refreshed = false;
+                if (rosterRefresh)
+                {
+                    rosterRefresh = false;
+                    refreshed = RefreshRoster();
+                }
+
+                try
+                {
+                    if (NeedFullScan()) FullScan();
+                    else if (!refreshed) RefreshCycle();
+                }
                 catch (Exception ex)
                 {
                     Log.Write("poe2 cycle: " + ex.Message);
@@ -468,9 +497,51 @@ namespace Gili
                 for (int i = 0; i < RefreshMs / 100 && running; i++)
                 {
                     if (leagueChanged) { leagueChanged = false; break; }
+                    if (rosterRefresh) break;
                     Thread.Sleep(100);
                 }
             }
+        }
+
+        bool NeedFullScan()
+        {
+            lock (sync)
+            {
+                long last = cache.LastFullScanUtcTicks;
+                return cache.Accounts.Count == 0 || last == 0 ||
+                       (DateTime.UtcNow - new DateTime(last, DateTimeKind.Utc)).TotalHours >= FullScanHours;
+            }
+        }
+
+        /// <summary>Reads the guild roster with the saved cookie; true when it changed.</summary>
+        bool RefreshRoster()
+        {
+            string current = session;
+            if (string.IsNullOrEmpty(current))
+            {
+                GuildRoster.SetStatus(GuildRoster.Count + " miembros · roster local");
+                RaiseChanged();
+                return false;
+            }
+
+            GuildRoster.SetStatus("Actualizando guild…");
+            RaiseChanged();
+
+            string error;
+            bool ok = GuildRoster.Refresh(current, out error);
+            if (!ok)
+            {
+                nextRosterAttemptUtc = DateTime.UtcNow.AddMinutes(30);
+                Log.Write("poe2 guild: " + error);
+                RaiseChanged();
+                return false;
+            }
+
+            nextRosterAttemptUtc = DateTime.UtcNow.AddHours(6);
+            lock (sync) cache.LastFullScanUtcTicks = 0;
+            Log.Write("poe2 guild: " + GuildRoster.Name + " · " + GuildRoster.Count + " miembros");
+            RaiseChanged();
+            return true;
         }
 
         void FullScan()
@@ -627,6 +698,7 @@ namespace Gili
                 foreach (var pair in cache.Accounts)
                 {
                     if (pair.Value == null || pair.Value.Characters == null) continue;
+                    if (!GuildRoster.IsMember(pair.Key)) continue;
                     GuildCharacter best = null;
                     foreach (var c in pair.Value.Characters)
                     {

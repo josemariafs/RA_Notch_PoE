@@ -247,6 +247,17 @@ namespace Gili
                 if (next != 0) SetSetting("poe2.leagues", next);
             });
 
+            y += 38;
+            SettingLabel("Guild PoE2", labelX, y, true);
+            var guildBtn = new RectangleF(controlX, y - 13, 94, 26);
+            paint.FillRound(guildBtn, 13, Hover("poe2guild") ? Theme.FillHover : Theme.Fill);
+            paint.TextCenter("Configurar", Theme.Semi(11.5f), Theme.Text, guildBtn.X + guildBtn.Width / 2, y);
+            AddHit(guildBtn, "poe2guild", delegate { OpenGuildConfig(); });
+            Color rosterColor = GuildRoster.Status.IndexOf("caducada", StringComparison.OrdinalIgnoreCase) >= 0
+                ? Theme.Orange : Theme.Faint;
+            paint.Text(GuildRoster.Name + " · " + GuildRoster.Status, Theme.Ui(10.5f), rosterColor,
+                       guildBtn.Right + 10, y, w - guildBtn.Right - 28, StringAlignment.Near);
+
             y += 42;
             float x = labelX;
             x = Toggle("tgViz", x, y, "Visualizer", settings.GetBool("visualizer", true),

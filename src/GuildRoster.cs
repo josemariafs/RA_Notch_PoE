@@ -1,18 +1,21 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Gili
 {
     /// <summary>
-    /// Roster of the guild shown in the ranking. It is embedded so the notch does not
-    /// need a POESESSID or a request to pathofexile.com. To update it, drop a
-    /// guild.txt (one account per line) in %APPDATA%\RAMeSiAsNotch\.
+    /// Roster of the guild shown in the ranking. Each user can configure a
+    /// POESESSID in Settings; with it the app reads /my-guild/poe2 and saves the
+    /// members to guild.txt. Without it, the embedded Mediavida roster is used.
     /// </summary>
     static class GuildRoster
     {
-        public const string GuildName = "Mediavida";
+        public const string DefaultGuildName = "Mediavida";
 
         static readonly string[] Embedded =
         {
@@ -140,39 +143,228 @@ namespace Gili
             "Eilin1212-9024",
         };
 
+        static readonly object sync = new object();
         static string[] cached;
+        static HashSet<string> memberSet;
+        static string name = DefaultGuildName;
+        static string status = "Roster local";
+        static string guildId = "";
 
-        public static string[] Accounts
-        {
-            get { return Load(); }
-        }
+        public static string Name { get { lock (sync) return name; } }
+        public static string Status { get { lock (sync) return status; } }
+        public static string Id { get { lock (sync) return guildId; } }
+        public static int Count { get { return Load().Length; } }
+        public static string[] Accounts { get { return Load(); } }
 
         static string[] Load()
         {
-            if (cached != null) return cached;
+            lock (sync)
+            {
+                if (cached != null) return cached;
 
-            var list = new List<string>();
+                var list = new List<string>();
+                bool fileRoster = false;
+                try
+                {
+                    string path = Path.Combine(Settings.Dir, "guild.txt");
+                    if (File.Exists(path))
+                    {
+                        fileRoster = true;
+                        foreach (var raw in File.ReadAllLines(path, Encoding.UTF8))
+                        {
+                            string line = raw.Trim();
+                            if (line.Length == 0) continue;
+                            if (line.StartsWith("# guild:", StringComparison.OrdinalIgnoreCase))
+                            {
+                                name = line.Substring(8).Trim();
+                                continue;
+                            }
+                            if (line.StartsWith("# id:", StringComparison.OrdinalIgnoreCase))
+                            {
+                                guildId = line.Substring(5).Trim();
+                                continue;
+                            }
+                            if (line[0] == '#') continue;
+                            string account = Normalize(line);
+                            if (account.Length > 0) list.Add(account);
+                        }
+                    }
+                }
+                catch (Exception ex) { Log.Write("guild roster: " + ex.Message); }
+
+                if (list.Count == 0)
+                {
+                    name = DefaultGuildName;
+                    guildId = "";
+                    foreach (var account in Embedded) list.Add(account);
+                    fileRoster = false;
+                }
+
+                cached = list.ToArray();
+                memberSet = new HashSet<string>(cached, StringComparer.OrdinalIgnoreCase);
+                status = cached.Length + " miembros" + (fileRoster ? "" : " · roster local");
+                return cached;
+            }
+        }
+
+        public static bool IsMember(string account)
+        {
+            if (string.IsNullOrEmpty(account)) return false;
+            HashSet<string> set = memberSet;
+            if (set == null)
+            {
+                Load();
+                set = memberSet;
+            }
+            return set != null && set.Contains(account);
+        }
+
+        public static void Reload()
+        {
+            lock (sync) { cached = null; memberSet = null; }
+            Load();
+        }
+
+        public static void SetStatus(string value)
+        {
+            lock (sync) status = value ?? "";
+        }
+
+        /// <summary>True when guild.txt is missing or older than maxAge.</summary>
+        public static bool NeedsRefresh(TimeSpan maxAge)
+        {
             try
             {
                 string path = Path.Combine(Settings.Dir, "guild.txt");
-                if (File.Exists(path))
+                if (!File.Exists(path)) return true;
+                return DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > maxAge;
+            }
+            catch (Exception) { return true; }
+        }
+
+        /// <summary>
+        /// Reads /my-guild/poe2 with the user's POESESSID and replaces the roster.
+        /// The cookie only goes to pathofexile.com; it is never sent to poe.ninja.
+        /// </summary>
+        public static bool Refresh(string poesessid, out string error)
+        {
+            error = null;
+            if (string.IsNullOrEmpty(poesessid) || poesessid.Trim().Length == 0)
+            {
+                error = "Sin POESESSID";
+                SetStatus("Roster local");
+                return false;
+            }
+
+            HttpWebRequest request = null;
+            try
+            {
+                request = (HttpWebRequest)WebRequest.Create("https://www.pathofexile.com/my-guild/poe2");
+                request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                                    "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+                request.Accept = "text/html,application/xhtml+xml";
+                var cookies = new CookieContainer();
+                cookies.Add(new Uri("https://www.pathofexile.com"), new Cookie("POESESSID", poesessid.Trim()));
+                request.CookieContainer = cookies;
+                request.Timeout = 20000;
+                request.ReadWriteTimeout = 20000;
+                request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (var stream = response.GetResponseStream())
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
                 {
-                    foreach (var raw in File.ReadAllLines(path, Encoding.UTF8))
-                    {
-                        string line = raw.Trim();
-                        if (line.Length == 0 || line[0] == '#') continue;
-                        string account = Normalize(line);
-                        if (account.Length > 0) list.Add(account);
-                    }
+                    string html = reader.ReadToEnd();
+                    return ParseAndSave(html, out error);
                 }
             }
-            catch (Exception ex) { Log.Write("guild roster: " + ex.Message); }
+            catch (WebException ex)
+            {
+                var response = ex.Response as HttpWebResponse;
+                int code = response != null ? (int)response.StatusCode : 0;
+                if (response != null) response.Close();
+                if (code == 401 || code == 403) error = "Sesión caducada o sin acceso a la guild";
+                else if (code > 0) error = "No se pudo leer la guild (HTTP " + code + ")";
+                else error = "Sin conexión";
+                SetStatus(error);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                SetStatus("Error: " + ex.Message);
+                return false;
+            }
+        }
+
+        static bool ParseAndSave(string html, out string error)
+        {
+            error = null;
+            string parsedName = Match(html, "<h1[^>]*class=\"name\"[^>]*>([^<]+)</h1>");
+            if (parsedName.Length == 0)
+                parsedName = Match(html, "<title>\\s*Guild Overview\\s*-\\s*Path of Exile\\s*-\\s*([^<]+)</title>");
+            if (parsedName.Length == 0) parsedName = DefaultGuildName;
+
+            string parsedId = Match(html, "/guild/profile/(\\d+)");
+
+            if (html.IndexOf("class=\"members\"", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                error = "La página no parece la de una guild";
+                SetStatus(error);
+                return false;
+            }
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var list = new List<string>();
+            foreach (Match match in Regex.Matches(html, "/account/view-profile/([^\"]+)", RegexOptions.IgnoreCase))
+            {
+                string raw = match.Groups[1].Value;
+                try { raw = Uri.UnescapeDataString(raw); } catch (Exception) { }
+                raw = WebUtility.HtmlDecode(raw);
+                string account = Normalize(raw);
+                if (account.Length > 0 && seen.Add(account)) list.Add(account);
+            }
 
             if (list.Count == 0)
-                foreach (var account in Embedded) list.Add(account);
+            {
+                error = "La página no contenía miembros";
+                SetStatus(error);
+                return false;
+            }
 
-            cached = list.ToArray();
-            return cached;
+            try
+            {
+                Directory.CreateDirectory(Settings.Dir);
+                var sb = new StringBuilder();
+                sb.AppendLine("# guild: " + parsedName);
+                if (parsedId.Length > 0) sb.AppendLine("# id: " + parsedId);
+                sb.AppendLine("# updated: " + DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+                foreach (string account in list) sb.AppendLine(account);
+                File.WriteAllText(Path.Combine(Settings.Dir, "guild.txt"), sb.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                error = "No se pudo guardar guild.txt: " + ex.Message;
+                SetStatus(error);
+                return false;
+            }
+
+            lock (sync)
+            {
+                name = parsedName;
+                guildId = parsedId;
+                cached = list.ToArray();
+                memberSet = new HashSet<string>(cached, StringComparer.OrdinalIgnoreCase);
+                status = cached.Length + " miembros";
+            }
+            return true;
+        }
+
+        static string Match(string html, string pattern)
+        {
+            Match match = Regex.Match(html, pattern, RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            if (!match.Success) return "";
+            return WebUtility.HtmlDecode(match.Groups[1].Value).Trim();
         }
 
         /// <summary>Accepts "Name#1234" or "Name-1234" and returns the URL-safe form.</summary>

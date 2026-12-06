@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Diagnostics;
+using System.Windows.Forms;
 
 namespace Gili
 {
@@ -37,6 +38,7 @@ namespace Gili
                 guildWired = true;
                 guild.Changed += delegate { Post(delegate { Kick(); }); };
             }
+            guild.SetSession(settings.Get("poe2.poesessid", ""));
             guild.SetLeagues(GuildLeagueMask);
             guild.Start();
         }
@@ -44,6 +46,20 @@ namespace Gili
         void StopGuild()
         {
             guild.Stop();
+        }
+
+        void OpenGuildConfig()
+        {
+            string current = settings.Get("poe2.poesessid", "");
+            using (var dialog = new GuildConfigDialog(current, GuildRoster.Name, GuildRoster.Count, GuildRoster.Status))
+            {
+                if (dialog.ShowDialog() != DialogResult.OK) return;
+                settings.Set("poe2.poesessid", dialog.ClearRequested ? "" : dialog.Session);
+                settings.Save();
+                guild.SetSession(settings.Get("poe2.poesessid", ""));
+                guild.RefreshRosterNow();
+                Kick();
+            }
         }
 
         static string GuildAge(DateTime utc)
@@ -60,7 +76,7 @@ namespace Gili
         {
             List<GuildPlayer> list = guild.Top;
 
-            paint.Text("Ranking · " + GuildRoster.GuildName, Theme.Semi(12.5f), Theme.Text, 18, 54);
+            paint.Text("Ranking · " + GuildRoster.Name, Theme.Semi(12.5f), Theme.Text, 18, 54);
             paint.TextRight(guild.LeagueLabel, Theme.Ui(11f), Theme.Sub, w - 18, 54);
 
             string subtitle = list.Count == 0

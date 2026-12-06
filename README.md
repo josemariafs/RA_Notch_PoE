@@ -101,9 +101,12 @@ El icono de la app está en `assets/notch.ico`; se puede regenerar con
   la **dirección iCal secreta**; después pulsa el pie de la pestaña Agenda. La
   conexión es solo de lectura y se puede quitar con **Quitar**.
 - Ajustes y datos: `%APPDATA%\RAMeSiAsNotch\settings.ini`.
-- El roster está embebido en `src/GuildRoster.cs`. Para cambiarlo sin recompilar,
-  crea `%APPDATA%\RAMeSiAsNotch\guild.txt` con una cuenta por línea
-  (`Nombre#1234` o `Nombre-1234`).
+- **POESESSID** en **Ajustes → Guild PoE2 → Configurar**: cada usuario pega el
+  suyo para que la app lea **su** guild desde pathofexile.com. Se guarda en
+  `settings.ini` y solo se envía a pathofexile.com (nunca a poe.ninja). Si caduca,
+  se vuelve a pegar. No hace falta ningún `.env`.
+- Sin POESESSID se usa el roster embebido de `src/GuildRoster.cs` o el
+  `%APPDATA%\RAMeSiAsNotch\guild.txt` guardado por la última sesión.
 - La caché del ranking vive en `%APPDATA%\RAMeSiAsNotch\poe2guild.json`.
 
 ## Ranking de la guild (PoE2)
@@ -117,6 +120,9 @@ El icono de la app está en `assets/notch.ico`; se puede regenerar con
   de cada cuenta. Después, cada **5 minutos** refresca el top 20 de las ligas
   seleccionadas y rota **6 cuentas** más; cada cuenta es **una sola petición** a
   poe.ninja.
+- Con POESESSID válido se lee `/my-guild/poe2` al arrancar y cada **6 horas**, y
+  se guarda el roster (con el nombre de la guild) en `guild.txt`. Si la sesión
+  caduca, se conserva el último roster y Ajustes muestra el aviso.
 - Si el ranking es la prioridad del notch, la isla colapsada muestra los FPS y
   al hacer clic abre la pestaña del ranking.
 - Si poe.ninja responde `429`, el cliente espera el `Retry-After` indicado.

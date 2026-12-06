@@ -269,7 +269,7 @@ namespace Gili
             }
         }
 
-        static readonly string[] MonitorMetricKeys = { "fps", "cpu", "ram", "net", "gpu", "low1", "low01", "jitter" };
+        static readonly string[] MonitorMetricKeys = { "fps", "cpu", "ram", "net", "gpu", "low1", "low01", "jitter", "fpsgraph" };
 
         bool IsMetricKey(string metric)
         {
@@ -427,6 +427,10 @@ namespace Gili
                     number = frameStats != null ? frameStats.JitterMs.ToString("0.0").Replace('.', ',') : "—";
                     label = "JITTER";
                     break;
+                case "fpsgraph":
+                    number = gamePid > 0 ? ((int)Math.Round(gameFps)).ToString() : "—";
+                    label = "FPS";
+                    break;
                 default:
                     number = ((int)Math.Round(cpuLoad * 100)) + "%";
                     label = "CPU";
@@ -446,6 +450,7 @@ namespace Gili
                 case "low1": return Theme.Orange;
                 case "low01": return Theme.Red;
                 case "jitter": return frameStats != null ? MoodColor(JitterMood(frameStats.JitterMs)) : Theme.DefaultAccent;
+                case "fpsgraph": return gamePid > 0 ? FpsColor(gameFps) : Theme.Sub;
                 default: return Theme.DefaultAccent;
             }
         }
@@ -464,6 +469,7 @@ namespace Gili
                 case "low1": return "1% " + number;
                 case "low01": return "0,1% " + number;
                 case "jitter": return "Jitter";
+                case "fpsgraph": return "Gráfico";
                 default: return label + " " + number;
             }
         }
@@ -613,9 +619,41 @@ namespace Gili
             paint.G.DrawLines(paint.P(c, 1.3f), points.ToArray());
         }
 
+        void DrawFpsSpark(RectangleF r)
+        {
+            int count = Math.Min(fpsHistory.Count, FrameWindowSeconds);
+            if (count < 2) return;
+
+            int skip = fpsHistory.Count - count, index = 0;
+            var values = new List<float>();
+            float max = 60f;
+            foreach (float value in fpsHistory)
+            {
+                if (index++ < skip) continue;
+                values.Add(value);
+                max = Math.Max(max, value);
+            }
+            max = Math.Max(60f, max * 1.15f);
+
+            float step = r.Width / Math.Max(1, count - 1);
+            var points = new List<PointF>();
+            for (int i = 0; i < values.Count; i++)
+                points.Add(new PointF(r.X + step * i, r.Bottom - r.Height * Math.Min(1f, values[i] / max)));
+            paint.G.DrawLines(paint.P(FpsColor(gameFps), 1.4f), points.ToArray());
+        }
+
         void DrawFpsGraph(RectangleF r)
         {
-            paint.FillRound(r, 12, Theme.Fill);
+            bool selected = IsMetricSelected("fpsgraph");
+            Color gc = FpsColor(gameFps);
+            paint.FillRound(r, 12, selected ? Theme.WithAlpha(gc, 0.10f) : Hover("mon.fpsgraph") ? Theme.FillHover : Theme.Fill);
+            if (selected)
+            {
+                using (var path = Theme.Round(r, 12))
+                using (var pen = new Pen(Theme.WithAlpha(gc, 0.55f * paint.Alpha), 1f))
+                    paint.G.DrawPath(pen, path);
+            }
+            AddHit(r, "mon.fpsgraph", delegate { SelectMetric("fpsgraph"); });
 
             // Window selector: the FPS graph and the frame-time stats share this choice.
             float tx = r.X + 10;

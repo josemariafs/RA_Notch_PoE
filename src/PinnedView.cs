@@ -157,6 +157,11 @@ namespace Gili
             return MonitorMetrics.Contains("jitter");
         }
 
+        bool MonitorSummaryHasGraph()
+        {
+            return MonitorMetrics.Contains("fpsgraph");
+        }
+
         void BuildMonitorSummary(out bool hasFps, out string fpsText, out string restText)
         {
             hasFps = false;
@@ -164,7 +169,7 @@ namespace Gili
             var rest = new List<string>();
             foreach (string metric in MonitorMetrics)
             {
-                if (metric == "jitter") continue;
+                if (metric == "jitter" || metric == "fpsgraph") continue;
                 string text = MetricSummary(metric);
                 if (metric == "fps") { hasFps = true; fpsText = text; }
                 else rest.Add(text);
@@ -183,13 +188,16 @@ namespace Gili
                 bool hasFps; string fpsText, restText;
                 BuildMonitorSummary(out hasFps, out fpsText, out restText);
                 bool face = MonitorSummaryHasJitter();
+                bool graph = MonitorSummaryHasGraph();
                 float fpsW = hasFps ? paint.Measure(fpsText, Theme.Semi(13.5f)) : 0f;
                 Font restFont = hasFps ? Theme.Ui(10.5f) : Theme.Semi(MonitorTitleSize);
                 float restW = restText.Length > 0 ? paint.Measure(restText, restFont) : 0f;
-                float sepW = hasFps && (restText.Length > 0 || face) ? paint.Measure(" · ", Theme.Ui(10.5f)) : 0f;
+                float sepW = hasFps && (restText.Length > 0 || face || graph) ? paint.Measure(" · ", Theme.Ui(10.5f)) : 0f;
                 float gap = restText.Length > 0 && face ? 6f : 0f;
                 float faceW = face ? 20f : 0f;
-                float content = fpsW + sepW + restW + gap + faceW;
+                float graphW = graph ? 52f : 0f;
+                float graphGap = graph && (fpsW + restW + faceW) > 0 ? 8f : 0f;
+                float content = fpsW + sepW + restW + gap + faceW + graphGap + graphW;
                 if (content <= 0) content = paint.Measure(title, Theme.Semi(MonitorTitleSize));
                 return Math.Min(360, Math.Max(86, content + 28));
             }
@@ -230,7 +238,11 @@ namespace Gili
                 }
                 else if (p == SystemPage)
                 {
-                    if (MonitorMetrics.Count == 1 && MonitorMetric == "jitter")
+                    if (MonitorMetrics.Count == 1 && MonitorMetric == "fpsgraph")
+                    {
+                        DrawFpsSpark(new RectangleF(cx - 24, cy - 9, 48, 18));
+                    }
+                    else if (MonitorMetrics.Count == 1 && MonitorMetric == "jitter")
                     {
                         int mood = frameStats != null ? JitterMood(frameStats.JitterMs) : 1;
                         DrawMoodFace(new RectangleF(cx - 11, cy - 11, 22, 22), mood);
@@ -285,15 +297,18 @@ namespace Gili
                 bool hasFps; string fpsText, restText;
                 BuildMonitorSummary(out hasFps, out fpsText, out restText);
                 bool face = MonitorSummaryHasJitter();
+                bool graph = MonitorSummaryHasGraph();
                 int mood = frameStats != null ? JitterMood(frameStats.JitterMs) : 1;
 
                 float fpsW = hasFps ? paint.Measure(fpsText, Theme.Semi(13.5f)) : 0f;
                 Font restFont = hasFps ? Theme.Ui(10.5f) : Theme.Semi(MonitorTitleSize);
                 float restW = restText.Length > 0 ? paint.Measure(restText, restFont) : 0f;
-                float sepW = hasFps && (restText.Length > 0 || face) ? paint.Measure(" · ", Theme.Ui(10.5f)) : 0f;
+                float sepW = hasFps && (restText.Length > 0 || face || graph) ? paint.Measure(" · ", Theme.Ui(10.5f)) : 0f;
                 float gap = restText.Length > 0 && face ? 6f : 0f;
                 float faceW = face ? 20f : 0f;
-                float total = fpsW + sepW + restW + gap + faceW;
+                float graphW = graph ? 52f : 0f;
+                float graphGap = graph && (fpsW + restW + faceW) > 0 ? 8f : 0f;
+                float total = fpsW + sepW + restW + gap + faceW + graphGap + graphW;
                 float x = (w - total) / 2f;
 
                 if (hasFps)
@@ -301,7 +316,7 @@ namespace Gili
                     // FPS is the main datum: larger and coloured, the rest are secondary.
                     paint.Text(fpsText, Theme.Semi(13.5f), accent, x, cy, w - x, StringAlignment.Near);
                     x += fpsW;
-                    if (restText.Length > 0 || face)
+                    if (restText.Length > 0 || face || graph)
                     {
                         paint.Text(" · ", Theme.Ui(10.5f), Theme.Faint, x, cy);
                         x += sepW;
@@ -316,6 +331,12 @@ namespace Gili
                 {
                     if (gap > 0) x += gap;
                     DrawMoodFace(new RectangleF(x, cy - 9, 18, 18), mood);
+                    x += faceW;
+                }
+                if (graph)
+                {
+                    if (graphGap > 0) x += graphGap;
+                    DrawFpsSpark(new RectangleF(x, cy - 9, 52, 18));
                 }
                 else if (total <= 0)
                 {

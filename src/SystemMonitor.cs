@@ -625,8 +625,7 @@ namespace Gili
                 paint.Text(number, Theme.Semi(44f), FpsColor(gameFps), 26, 116);
                 float numberWidth = paint.Measure(number, Theme.Semi(44f));
                 paint.Text("FPS", Theme.Semi(13f), Theme.Sub, 26 + numberWidth + 8, 123);
-                paint.Text(gameName, Theme.Semi(13f), Theme.Text, 26, 150, 170, StringAlignment.Near);
-                paint.Text(gameFullscreen ? "Juego en primer plano" : "En primer plano", Theme.Ui(10.5f), Theme.Sub, 26, 166, 170, StringAlignment.Near);
+                paint.Text(gameFullscreen ? "Juego en primer plano" : "En primer plano", Theme.Ui(10.5f), Theme.Sub, 26, 150, 170, StringAlignment.Near);
                 string detail;
                 if (gameFps > 0.5f)
                 {
@@ -634,7 +633,7 @@ namespace Gili
                     if (gameAverage > 0) detail += " · media " + ((int)Math.Round(gameAverage)) + " FPS";
                 }
                 else detail = "Sin fotogramas";
-                paint.Text(detail, Theme.Ui(11f), Theme.Faint, 26, 182, 170, StringAlignment.Near);
+                paint.Text(detail, Theme.Ui(11f), Theme.Faint, 26, 170, 170, StringAlignment.Near);
             }
             else
             {
